@@ -1,0 +1,3 @@
+packages:
+  - 'packages/*'  # All packages in the packages directory
+  - 'tests'        # Test files

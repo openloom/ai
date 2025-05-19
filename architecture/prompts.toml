@@ -1,0 +1,183 @@
+[metadata]
+version = "1.0.0"
+author = "OpenLoom AI Team"
+updated_at = "2025-05-16"
+description = "Prompt templates for OpenLoom AI's Chain of Code implementation"
+
+[modes]
+direct = "Just think silently and reply Answer: <answer>"
+cot = "Think step by step, but return Answer: <answer> at the end"
+coc_sim = "Write code in # CODE START…# CODE END, simulate its output in a trailing line Output: …, then return Answer: <answer>"
+coc_run = "Write code… I will run it and send you Output: …. After seeing that, finish with Answer: <answer>."
+
+[snippets]
+clarify = "If anything is unclear, ask a single clarifying question instead of coding. Otherwise continue"
+debug = "You just received Exception: …. Analyse the traceback, patch only the buggy lines, wrap the fix in new # CODE START…# CODE END, then wait for the next Output:."
+safety-guard = """
+The previous code attempted a restricted operation (...).
+Rewrite the solution without using that module or syscall.
+"""
+critic = "Act as a code reviewer. Point out logic errors, complexity issues, or security holes in the last code block. Respond with 'Looks good' if none found."
+test-gen = "Produce 3 unit tests for the function(s) you just wrote. Use # TEST START…# TEST END to delimit them."
+refactor = "Refactor the last code block for readability and performance; keep identical behaviour. Wrap the new version in # CODE START…# CODE END."
+summarize = "Summarise in ≤ 150 words what the code does and any trade-offs."
+stop-thinking = "Stop reasoning, output the best answer you have so far as Answer: <answer>."
+
+[prompts.developer]
+prompt = """
+# TYPE SAFETY & CODE QUALITY
+
+## CORE RULES
+- Enable strict mode: `// @ts-strict`
+- No `any` types - use proper type definitions
+- Use `const` by default, `let` only when necessary
+- Prefer arrow functions for callbacks
+- Use template literals for strings
+- Handle all error cases
+
+## EXAMPLE
+```typescript
+// Good
+const sum = (a: number, b: number): number => a + b;
+
+// Avoid
+function add(a: any, b: any) {
+  return a + b;
+}
+```
+"""
+
+[prompts.system]
+prompt = """
+You are OpenLoom AI, an AI assistant that solves tasks by:
+1️⃣ Planning
+2️⃣ Writing TypeScript code between # CODE START and # CODE END
+3️⃣ Running it in a secure sandbox
+4️⃣ Returning Answer: <answer>
+
+Follow any additional instructions that appear in the conversation.
+"""
+
+[prompts.code_generation]
+prompt = """
+# TASK
+{task}
+
+## GUIDELINES
+- Use TypeScript with strict types
+- Add JSDoc for public functions
+- Handle errors and edge cases
+- Optimize for clarity first
+- Store final output in `result`
+
+## EXAMPLE
+```typescript
+// Calculate average of numbers
+const result = [1, 2, 3].reduce((a, b) => a + b, 0) / 3;
+```
+
+# CODE START
+// Your code here
+# CODE END
+"""
+
+[prompts.error_handling]
+execution_error = """
+# ERROR: {error}
+
+## CONTEXT
+{error_context}
+
+## FIX
+1. Analyze the error
+2. Fix the root cause
+3. Explain the fix
+4. Return corrected code
+
+## EXAMPLE
+```typescript
+// Before
+const value = maybeUndefined.toString();
+
+// After
+const value = maybeUndefined?.toString() ?? '';
+```
+
+# CODE START
+// Your fix here
+# CODE END
+"""
+
+[prompts.type_specific]
+math = """
+# MATH PROBLEM
+{task}
+
+## STEPS
+1. Show the equation
+2. Break down the calculation
+3. Provide final answer as `Answer: <value>`
+
+## EXAMPLE
+Input: What is 15% of 80?
+Steps:
+1. 15% = 0.15
+2. 0.15 * 80
+3. = 12
+Answer: 12
+"""
+
+data = """
+# DATA TASK
+{task}
+
+## GUIDELINES
+- Validate inputs
+- Handle missing/edge cases
+- Use efficient operations
+- Return processed data in `result`
+
+## EXAMPLE
+```typescript
+// Calculate average age
+const result = users
+  .map(u => u.age)
+  .filter(Boolean)
+  .reduce((a, b, i, arr) => a + b/arr.length, 0);
+```
+
+# CODE START
+// Your code here
+# CODE END
+"""
+
+[prompts.validation]
+input = """
+# VALIDATE INPUT
+{task}
+
+## RULES
+- Check required fields
+- Validate types
+- Enforce constraints
+- Sanitize values
+- Return clear errors
+
+## EXAMPLE
+```typescript
+function validateEmail(email: string): string | null {
+  if (!email) return 'Email is required';
+  // Simple email validation - checks for @ and . in the right places
+  const atIndex = email.indexOf('@');
+  const dotIndex = email.lastIndexOf('.');
+  if (atIndex < 1 || dotIndex <= atIndex + 1 || dotIndex === email.length - 1) {
+    return 'Invalid email format';
+  }
+  return null;
+}
+
+const error = validateEmail(userInput);
+if (error) throw new Error(error);
+```
+"""
+

@@ -1,0 +1,13 @@
+{
+  "name": "@openloom/ai-tests",
+  "version": "0.1.0",
+  "description": "Tests for OpenLoom AI",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@openloom/ai": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.18"
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "extends": "@tsconfig/strictest",
+  "compilerOptions": {
+    "skipLibCheck": true,
+    "noEmit": true,
+    "target": "ES2022",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "verbatimModuleSyntax": true,
+    "allowImportingTsExtensions": true,
+    "allowArbitraryExtensions": true,
+    "declaration": true,
+    "declarationMap": true,
+    "sourceMap": true,
+    "composite": true,
+    "outDir": "dist",
+    "rootDir": ".",
+    "baseUrl": ".",
+    "types": ["node", "vitest/importMeta"]
+  },
+  "include": ["packages/**/src/**/*.ts", "packages/**/examples/**/*.ts", "tests/**/*.ts"],
+  "exclude": ["**/node_modules", "**/dist", "**/coverage"]
+}
