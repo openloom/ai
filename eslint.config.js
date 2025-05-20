@@ -53,6 +53,8 @@ export default [
       ...typescript.configs['strict-type-checked'].rules,
       ...typescript.configs['stylistic-type-checked'].rules,
 
+      '@typescript-eslint/no-invalid-void-type': ['error', { allowAsThisParameter: true }],
+
       // Additional strict rules
       'no-var': 'error',
       'prefer-const': 'error',

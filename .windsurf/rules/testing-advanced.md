@@ -1,10 +1,10 @@
 ---
-trigger: manual
+trigger: always_on
 ---
 
 # Advanced Testing Guidelines
 
-This document covers advanced testing approaches for this project.
+This document covers advanced testing approaches for this project. 
 For basic test structure and abstractions, see [testing-basics.md](testing-basics.md).
 
 ## Dependency Injection Over Mocking
@@ -113,17 +113,13 @@ it('processes data correctly', async () => {
    ```typescript
    // ❌ Avoid: Using 'any' or 'Function' types in test code
    const testServer = {
-     resource: function (id: string, uri: any, callback: Function) {
-       /* ... */
-     },
+     resource: function(id: string, uri: any, callback: Function) { /* ... */ }
    };
 
    // ✅ Better: Properly typed test implementations
    type ResourceCallback = (uri: string, args: Record<string, unknown>) => Promise<ResourceResult>;
 
    const testServer = {
-     resource: function (id: string, uri: string, callback: ResourceCallback) {
-       /* ... */
-     },
+     resource: function(id: string, uri: string, callback: ResourceCallback) { /* ... */ }
    };
    ```

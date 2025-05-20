@@ -57,12 +57,29 @@ export interface QuickJSRuntimeOptions {
  * Options for running a module with placeholders
  */
 export interface RunOptions extends QuickJSRuntimeOptions {
-  /** Additional context to include in the prompt */
+  /** Additional context to pass to the model */
   context?: Record<string, unknown>;
   
-  /** Callback for placeholder execution */
+  /** Callback for placeholder calls */
   onPlaceholder?: (name: string, args: unknown[]) => void;
   
-  /** Enable debug logging for LLM calls */
+  /** Enable debug logging */
+  debug?: boolean;
+}
+
+/**
+ * Options for LLM text generation
+ */
+export interface CompleteOptions {
+  /** Model to use for completion */
+  model?: string;
+  
+  /** Temperature (0-1) controlling randomness */
+  temperature?: number;
+  
+  /** Maximum tokens to generate */
+  maxTokens?: number;
+  
+  /** Enable debug logging for this specific request */
   debug?: boolean;
 }

@@ -333,7 +333,7 @@ console.info(`LLM Configuration: Model=${DEFAULT_MODEL}, API=${BASE_URL}`);
 /**
  * Options for LLM text generation
  */
-interface CompleteOptions {
+export interface CompleteOptions {
   model?: string;
   temperature?: number;
   maxTokens?: number;
@@ -667,7 +667,7 @@ export async function callLLM<T>(
 
       // Add validation notes if examples are provided
       if (hint.examples?.length) {
-        schemaInfo += '\n\nNote: The response will be validated against the expected schema.';
+        schemaInfo += '\n\nNote: The response must match the expected format.';
       }
 
       promptParts.push(schemaInfo);
@@ -739,9 +739,6 @@ export async function callLLM<T>(
 
     return exampleText;
   }
-
-  // Add instruction for JSON format
-  promptParts.push('Return your response as a valid JSON object.');
 
   // Join all parts with spacing
   const prompt = promptParts.join('\n\n');

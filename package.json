@@ -6,7 +6,7 @@
   "description": "OpenLoom AI - Chain-of-Code Runtime with Semantic Placeholders",
   "repository": {
     "type": "git",
-    "url": "https://github.com/openloom/openloom.git"
+    "url": "https://github.com/openloom/ai.git"
   },
   "type": "module",
   "scripts": {
