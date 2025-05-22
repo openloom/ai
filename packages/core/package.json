@@ -25,7 +25,7 @@
     "format": "prettier --write 'src/**/*.{ts,tsx}'",
     "format:check": "prettier --check 'src/**/*.{ts,tsx}'",
     "check": "pnpm lint && pnpm format:check",
-    "test": "vitest",
+    "test": "vitest --run",
     "test:watch": "vitest --watch",
     "test:coverage": "vitest run --coverage"
   },
@@ -36,7 +36,7 @@
     "ai": "^4.3.16",
     "ollama-ai-provider": "^1.2.0",
     "quickjs-emscripten": "^0.31.0",
-    "zod": "^3.22.4",
+    "zod": "^3.25.7",
     "zod-to-json-schema": "^3.24.5"
   },
   "devDependencies": {

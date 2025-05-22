@@ -28,7 +28,141 @@ const importConfig = {
   },
 };
 
+// Custom rule to enforce the "No Mocks Policy"
+const noMocksPlugin = {
+  rules: {
+    'no-mocks': {
+      meta: {
+        type: 'suggestion',
+        docs: {
+          description: 'Enforces the "No Mocks Policy" by banning mocking APIs',
+          category: 'Best Practices',
+          recommended: true,
+        },
+        messages: {
+          noMocking:
+            'Mocking is not allowed (No Mocks Policy). Use real implementations with controlled inputs instead.',
+          noSpying:
+            'Spying on objects is not allowed (No Mocks Policy). Test observable behavior directly instead.',
+          noDefineProperty:
+            'Using Object.defineProperty in tests is not allowed (No Mocks Policy). Create proper test fixtures instead.',
+        },
+      },
+      create(context) {
+        return {
+          // Ban vi.mock calls
+          'CallExpression[callee.object.name="vi"][callee.property.name="mock"]'(node) {
+            context.report({
+              node,
+              message:
+                'Mocking modules is not allowed (No Mocks Policy). Use real implementations with controlled inputs instead.',
+            });
+          },
+          // Ban vi.fn calls
+          'CallExpression[callee.object.name="vi"][callee.property.name="fn"]'(node) {
+            context.report({
+              node,
+              message:
+                'Mock functions are not allowed (No Mocks Policy). Use real implementations with controlled inputs instead.',
+            });
+          },
+          // Ban vi.spyOn calls
+          'CallExpression[callee.object.name="vi"][callee.property.name="spyOn"]'(node) {
+            context.report({
+              node,
+              message:
+                'Spying on objects is not allowed (No Mocks Policy). Test observable behavior directly instead.',
+            });
+          },
+          // Ban jest.mock calls
+          'CallExpression[callee.object.name="jest"][callee.property.name="mock"]'(node) {
+            context.report({
+              node,
+              message:
+                'Mocking modules is not allowed (No Mocks Policy). Use real implementations with controlled inputs instead.',
+            });
+          },
+          // Ban jest.fn calls
+          'CallExpression[callee.object.name="jest"][callee.property.name="fn"]'(node) {
+            context.report({
+              node,
+              message:
+                'Mock functions are not allowed (No Mocks Policy). Use real implementations with controlled inputs instead.',
+            });
+          },
+          // Ban jest.spyOn calls
+          'CallExpression[callee.object.name="jest"][callee.property.name="spyOn"]'(node) {
+            context.report({
+              node,
+              message:
+                'Spying on objects is not allowed (No Mocks Policy). Test observable behavior directly instead.',
+            });
+          },
+          // Ban Object.defineProperty for test doubles
+          'CallExpression[callee.object.name="Object"][callee.property.name="defineProperty"]'(
+            node,
+          ) {
+            // Only flag in test files
+            if (
+              context.getFilename().includes('.test.') ||
+              context.getFilename().includes('.spec.')
+            ) {
+              context.report({
+                node,
+                messageId: 'noDefineProperty',
+              });
+            }
+          },
+
+          // Replace message strings with messageId references for other rules
+          'CallExpression[callee.object.name="vi"][callee.property.name="mock"]'(node) {
+            context.report({
+              node,
+              messageId: 'noMocking',
+            });
+          },
+          'CallExpression[callee.object.name="vi"][callee.property.name="fn"]'(node) {
+            context.report({
+              node,
+              messageId: 'noMocking',
+            });
+          },
+          'CallExpression[callee.object.name="vi"][callee.property.name="spyOn"]'(node) {
+            context.report({
+              node,
+              messageId: 'noSpying',
+            });
+          },
+          'CallExpression[callee.object.name="jest"][callee.property.name="mock"]'(node) {
+            context.report({
+              node,
+              messageId: 'noMocking',
+            });
+          },
+          'CallExpression[callee.object.name="jest"][callee.property.name="fn"]'(node) {
+            context.report({
+              node,
+              messageId: 'noMocking',
+            });
+          },
+          'CallExpression[callee.object.name="jest"][callee.property.name="spyOn"]'(node) {
+            context.report({
+              node,
+              messageId: 'noSpying',
+            });
+          },
+        };
+      },
+    },
+  },
+};
+
+// Enable reporting of unused eslint-disable directives
+const reportUnusedDisableDirectives = { linterOptions: { reportUnusedDisableDirectives: true } };
+
 export default [
+  // Base config that applies to all files
+  reportUnusedDisableDirectives,
   // Import rules (applied to all files)
   importConfig,
 
@@ -45,6 +179,7 @@ export default [
     },
     plugins: {
       '@typescript-eslint': typescript,
+      'no-mocks': noMocksPlugin,
     },
     rules: {
       // Using TypeScript ESLint plugin's recommended, strict, and strict-type-checked rules as a base
@@ -54,7 +189,7 @@ export default [
       ...typescript.configs['stylistic-type-checked'].rules,
 
       '@typescript-eslint/no-invalid-void-type': ['error', { allowAsThisParameter: true }],
-
+      '@typescript-eslint/restrict-template-expressions': ['error', { allowNumber: true }],
       // Additional strict rules
       'no-var': 'error',
       'prefer-const': 'error',
@@ -102,6 +237,9 @@ export default [
       // Environment specific rules
       'no-undef': 'off', // TypeScript already handles this better
       'no-console': ['warn', { allow: ['warn', 'error', 'info', 'debug'] }],
+
+      // No Mocks Policy enforcement
+      'no-mocks/no-mocks': 'error',
     },
   },
 
@@ -135,6 +273,7 @@ export default [
     plugins: {
       '@typescript-eslint': typescript,
       import: importPlugin,
+      'no-mocks': noMocksPlugin,
     },
     rules: {
       ...typescript.configs['recommended'].rules,
@@ -152,6 +291,9 @@ export default [
       '@typescript-eslint/restrict-template-expressions': 'off',
       '@typescript-eslint/unbound-method': 'off',
       'no-console': 'off',
+
+      // No Mocks Policy enforcement
+      'no-mocks/no-mocks': 'error',
     },
   },
 

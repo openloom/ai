@@ -5,15 +5,15 @@
  * with context objects and promise handling.
  */
 
-import {
-  newQuickJSAsyncWASMModuleFromVariant,
-  Scope,
-  type QuickJSHandle,
-  type SuccessOrFail,
-} from 'quickjs-emscripten';
+import { inspect } from 'util';
+
 import variant from '@jitl/quickjs-ng-wasmfile-debug-asyncify';
+import { newQuickJSAsyncWASMModuleFromVariant, Scope } from 'quickjs-emscripten';
+import type { QuickJSHandle, SuccessOrFail } from 'quickjs-emscripten';
+
+import { callLLM } from './llm.ts';
+import type { CompleteOptions } from './llm.ts';
 import type { Hint } from './types.ts';
-import { callLLM, type CompleteOptions } from './llm.ts';
 
 const quickjs = await newQuickJSAsyncWASMModuleFromVariant(variant);
 
@@ -35,6 +35,7 @@ class Runtime {
   readonly #vm = this.#scope.manage(this.#runtime.newContext());
   readonly #options: CompleteOptions;
   readonly #placeholders: Record<string, Placeholder>;
+  // eslint-disable-next-line @typescript-eslint/unbound-method
   readonly #dump = this.#vm.dump as (this: void, handle: QuickJSHandle) => unknown;
 
   constructor(global: GlobalOptions, options: CompleteOptions = {}) {
@@ -57,7 +58,7 @@ class Runtime {
     return this.#toValue(result);
   }
 
-  dispose() {
+  dispose(): void {
     this.#scope.dispose();
   }
 
@@ -74,7 +75,7 @@ class Runtime {
     return result.unwrapOr(this.#vm.undefined);
   }
 
-  #createPlaceholderFn() {
+  #createPlaceholderFn(): QuickJSHandle {
     return this.#scope.manage(
       this.#vm.newAsyncifiedFunction(
         '$placeholder',
@@ -83,11 +84,14 @@ class Runtime {
           ...argHandles: QuickJSHandle[]
         ): Promise<QuickJSHandle> => {
           const name = this.#consume(nameHandle) as string;
-          const placeholder = this.#placeholders?.[name];
+          const placeholder = this.#placeholders[name];
           if (!placeholder) {
             throw new Error(`Placeholder ${name} not found`);
           }
           const args = argHandles.map((argHandle) => this.#consume(argHandle));
+          console.debug(
+            `Calling placeholder ${name} with args ${inspect(args)} and hint ${inspect(placeholder.hint)}`,
+          );
           return this.#toQuickJs(await callLLM(name, args, placeholder.hint, this.#options));
         },
       ),
@@ -103,37 +107,5 @@ export async function runScript<T = unknown>(
   const runtime = new Runtime(global ?? {}, options);
   const result = await runtime.evalCode(code);
   runtime.dispose();
-  console.log(result);
   return result as T;
-
-  // const waitFor = vm.newFunction('waitFor', (handle: QuickJSHandle) => {
-  //   const promise = vm.newPromise();
-  //   promise.resolve(handle);
-  //   return promise.handle;
-  // });
-
-  // vm.setProp(vm.global, 'waitFor', waitFor);
-  // const ctx = vm.newObject();
-
-  // for (const [key, value] of Object.entries(context)) {
-  //   vm.setProp(ctx, key, vm.newString(String(value)));
-  // }
-
-  // vm.setProp(vm.global, 'context', ctx);
-
-  // const result = vm.evalCode(code);
-
-  // vm.dispose();
-
-  // return result;
-
-  // if (result.error) {
-  //   throw result.error;
-  // }
-
-  // const resolved = await vm.resolvePromise(result.value);
-  // result.value.dispose();
-  // const value = vm.unwrapResult(resolved);
-  // resolved.dispose();
-  // return vm.dump(value);
 }

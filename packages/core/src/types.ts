@@ -1,4 +1,10 @@
-import type { z } from 'zod';
+import type { JSONValue } from 'ai';
+import type { z } from 'zod/v4';
+
+export interface Example {
+  args: JSONValue[];
+  returns: JSONValue;
+}
 
 /**
  * Metadata to guide the LLM in generating a response for a placeholder
@@ -6,17 +12,12 @@ import type { z } from 'zod';
 export interface Hint<T = unknown> {
   /** Documentation describing what this placeholder does */
   doc?: string;
-  
+
   /** Zod schema for validating the return value */
   schema?: z.ZodType<T>;
-  
+
   /** Example inputs and their expected outputs */
-  examples?: {
-    /** Example arguments to pass to the placeholder */
-    args: unknown[];
-    /** Expected return value for these arguments */
-    returns: T;
-  }[];
+  examples?: Example[];
 }
 
 /**
@@ -42,13 +43,13 @@ export type PlaceholderFunction<T = unknown> = (...args: unknown[]) => Promise<T
 export interface QuickJSRuntimeOptions {
   /** Model to use for placeholders */
   model?: string;
-  
+
   /** Temperature for model responses (0-1) */
   temperature?: number;
-  
+
   /** Maximum tokens for model responses */
   maxTokens?: number;
-  
+
   /** Whether to cache model responses (default: true) */
   cacheResponses?: boolean;
 }
@@ -59,10 +60,10 @@ export interface QuickJSRuntimeOptions {
 export interface RunOptions extends QuickJSRuntimeOptions {
   /** Additional context to pass to the model */
   context?: Record<string, unknown>;
-  
+
   /** Callback for placeholder calls */
   onPlaceholder?: (name: string, args: unknown[]) => void;
-  
+
   /** Enable debug logging */
   debug?: boolean;
 }
@@ -73,13 +74,13 @@ export interface RunOptions extends QuickJSRuntimeOptions {
 export interface CompleteOptions {
   /** Model to use for completion */
   model?: string;
-  
+
   /** Temperature (0-1) controlling randomness */
   temperature?: number;
-  
+
   /** Maximum tokens to generate */
   maxTokens?: number;
-  
+
   /** Enable debug logging for this specific request */
   debug?: boolean;
 }

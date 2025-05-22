@@ -4,7 +4,8 @@
  * This shows how to run code in a QuickJS sandbox with context and promise handling.
  */
 
-import { z } from '../src/placeholder.ts';
+import { z } from 'zod/v4';
+
 import { runScript } from '../src/simple-runtime.ts';
 
 async function main(): Promise<void> {

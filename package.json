@@ -18,10 +18,10 @@
     "prepare-release": "release-plan prepare",
     "release": "release-plan publish",
     "start": "pnpm --filter @openloom/ai start",
-    "test": "cd tests && pnpm test",
-    "test:coverage": "cd tests && pnpm test:coverage",
-    "test:ui": "cd tests && pnpm test:ui",
-    "test:watch": "cd tests && pnpm test:watch"
+    "test": "vitest --run",
+    "test:coverage": "vitest run --coverage",
+    "test:ui": "vitest run --ui",
+    "test:watch": "vitest run --watch"
   },
   "devDependencies": {
     "@eslint/js": "^9.25.1",

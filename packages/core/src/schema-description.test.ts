@@ -1,265 +1,380 @@
 import { describe, it, expect } from 'vitest';
-import { z } from 'zod';
-import { zodToJsonSchema } from 'zod-to-json-schema';
+import { z } from 'zod/v4';
 
-/**
- * Extract basic type description from a JSON schema
- * This is a simplified version of the logic in llm.ts
- */
-function getBasicTypeDescription(schemaObj: Record<string, unknown>): string {
-  // Check type and return appropriate description
-  if ('type' in schemaObj && typeof schemaObj['type'] === 'string') {
-    const typeName = schemaObj['type'];
-    switch (typeName) {
-      case 'string':
-        return 'A string value';
-      case 'number':
-        return 'A number value';
-      case 'integer':
-        return 'An integer value';
-      case 'boolean':
-        return 'A boolean value (true or false)';
-      case 'array':
-        return 'An array of values';
-      case 'object':
-        return 'An object with properties';
-      default:
-        return `A ${typeName} value`;
-    }
-  }
-  
-  return 'A value matching the schema';
+import {
+  getBasicTypeDescription,
+  getPropertyDescription,
+  getStringConstraints,
+  getNumberConstraints,
+  getArrayConstraints,
+  generateSchemaInfoForHint,
+  formatExampleInNaturalLanguage,
+  toSomeSchema,
+  schemaIsType,
+} from './schema-description.ts';
+import type { Example, Hint } from './types.ts';
+
+// Test helpers for building expected strings
+function lines(...parts: string[]): string {
+  return parts.join('\n');
 }
 
-/**
- * Extract property constraints for tests
- * Simplified version to test the property constraints extraction logic
- */
-function getPropertyConstraints(propSchema: Record<string, unknown>): string[] {
-  const constraints: string[] = [];
-  
-  // Type is already checked by the function signature, so no need for this check
-  if (!propSchema) {
-    return constraints;
-  }
-  
-  const propType = typeof propSchema['type'] === 'string' ? propSchema['type'] : undefined;
-  
-  if (propType === 'string') {
-    if (typeof propSchema['minLength'] === 'number') {
-      constraints.push(`min: ${propSchema['minLength']}`);
-    }
-    
-    if (typeof propSchema['maxLength'] === 'number') {
-      constraints.push(`max: ${propSchema['maxLength']}`);
-    }
-    
-    if (typeof propSchema['pattern'] === 'string') {
-      constraints.push(`pattern: ${propSchema['pattern']}`);
-    }
-    
-    if (Array.isArray(propSchema['enum'])) {
-      const enumValues = propSchema['enum'];
-      if (enumValues.length <= 4) {
-        const options = enumValues
-          .map((v) => (typeof v === 'string' ? `"${v}"` : String(v)))
-          .join(', ');
-        constraints.push(`one of: ${options}`);
-      } else {
-        constraints.push(`from ${enumValues.length} predefined values`);
-      }
-    }
-  } else if (propType === 'array') {
-    if (typeof propSchema['minItems'] === 'number') {
-      constraints.push(`min items: ${propSchema['minItems']}`);
-    }
-    
-    if (typeof propSchema['maxItems'] === 'number') {
-      constraints.push(`max items: ${propSchema['maxItems']}`);
-    }
-  } else if (propType === 'number' || propType === 'integer') {
-    if (typeof propSchema['minimum'] === 'number') {
-      constraints.push(`min: ${propSchema['minimum']}`);
-    }
-    
-    if (typeof propSchema['maximum'] === 'number') {
-      constraints.push(`max: ${propSchema['maximum']}`);
-    }
-  }
-  
-  return constraints;
-}
-
-/**
- * Format property with its constraints
- */
-function formatPropertyWithConstraints(
-  propName: string, 
-  propType: string, 
-  propDesc: string | undefined,
-  constraints: string[]
-): string {
-  let result = `${propName}: ${propType}`;
-  
-  if (propDesc) {
-    result += ` (${propDesc})`;
-  }
-  
-  if (constraints.length > 0) {
-    result += ` [${constraints.join(', ')}]`;
-  }
-  
-  return result;
+function jsonBlock(obj: unknown): string {
+  return '```json\n' + JSON.stringify(obj, null, 2) + '\n```';
 }
 
 describe('Schema Description', () => {
-  it('should describe a simple string schema with constraints', () => {
-    const schema = z.string().min(5).max(100).describe('A constrained string');
-    const jsonSchema = zodToJsonSchema(schema, { $refStrategy: 'none' });
-    
-    // Use our direct functions to get the constraints
-    const schemaObj = jsonSchema as Record<string, unknown>;
-    const constraints = getPropertyConstraints(schemaObj);
-    
-    // Test the complete constraints array
-    expect(constraints).toEqual(['min: 5', 'max: 100']);
-    
-    // Format a complete property string as it would appear in the LLM prompt
-    const formatted = formatPropertyWithConstraints(
-      'message', 
-      'string', 
-      'A constrained string',
-      constraints
-    );
-    
-    // Verify the exact complete string
-    expect(formatted).toBe('message: string (A constrained string) [min: 5, max: 100]');
-    
-    // Check the basic type description
-    const typeDesc = getBasicTypeDescription(schemaObj);
-    expect(typeDesc).toBe('A string value');
+  describe('Basic Type Descriptions', () => {
+    it('should correctly describe primitive types', () => {
+      // Test various schema types (string, number, boolean, etc.)
+      const stringSchema = toSomeSchema(z.string());
+      const numberSchema = toSomeSchema(z.number());
+      const booleanSchema = toSomeSchema(z.boolean());
+
+      expect(getBasicTypeDescription(stringSchema)).toBe('A string value');
+      expect(getBasicTypeDescription(numberSchema)).toBe('A number value');
+      expect(getBasicTypeDescription(booleanSchema)).toBe('A boolean value (true or false)');
+    });
+
+    it('should correctly describe complex types', () => {
+      const arraySchema = toSomeSchema(z.array(z.string()));
+      const objectSchema = toSomeSchema(z.object({ name: z.string() }));
+
+      expect(getBasicTypeDescription(arraySchema)).toBe('An array');
+      expect(getBasicTypeDescription(objectSchema)).toBe('An object');
+    });
+
+    it('should handle schemas with descriptions', () => {
+      const schema = toSomeSchema(z.string().describe('A custom string description'));
+      expect(getBasicTypeDescription(schema)).toBe('A string value');
+    });
   });
-  
-  it('should describe enum values appropriately', () => {
-    const schema = z.enum(['low', 'medium', 'high']).describe('Priority level');
-    const jsonSchema = zodToJsonSchema(schema, { $refStrategy: 'none' });
-    
-    const schemaObj = jsonSchema as Record<string, unknown>;
-    const constraints = getPropertyConstraints(schemaObj);
-    
-    // Check the exact constraints array
-    expect(constraints).toEqual(['one of: "low", "medium", "high"']);
-    
-    // Format a complete property string as it would appear in the LLM prompt
-    const formatted = formatPropertyWithConstraints(
-      'priority', 
-      'string', 
-      'Priority level',
-      constraints
-    );
-    
-    // Verify the exact complete formatted string
-    expect(formatted).toBe('priority: string (Priority level) [one of: "low", "medium", "high"]');
+
+  describe('Constraint Extraction', () => {
+    it('should extract string constraints', () => {
+      const schema = toSomeSchema(
+        z
+          .string()
+          .min(5)
+          .max(100)
+          .regex(/^[A-Z]/),
+      );
+      // Verify the schema is a string schema
+      expect(schema.type).toBe('string');
+      // Use proper type guard for string schema
+      if (schemaIsType('string', schema)) {
+        const constraints = getStringConstraints(schema);
+
+        expect(constraints).toEqual(['min: 5', 'max: 100', 'pattern: ^[A-Z]']);
+      } else {
+        throw new Error('Schema should be a string schema');
+      }
+    });
+
+    it('should extract number constraints', () => {
+      const schema = toSomeSchema(z.number().min(0).max(10).multipleOf(2));
+      expect(schema.type).toBe('number');
+      // Use proper type guard for number schema
+      if (schemaIsType('number', schema)) {
+        const constraints = getNumberConstraints(schema);
+
+        expect(constraints).toEqual(['min: 0', 'max: 10', 'multiple of: 2']);
+      } else {
+        throw new Error('Schema should be a number schema');
+      }
+    });
+
+    it('should extract array constraints', () => {
+      const schema = toSomeSchema(z.array(z.string()).min(1).max(5));
+      expect(schema.type).toBe('array');
+      // Use proper type guard for array schema
+      if (schemaIsType('array', schema)) {
+        const constraints = getArrayConstraints(schema);
+
+        expect(constraints).toEqual(['min items: 1', 'max items: 5']);
+      } else {
+        throw new Error('Schema should be an array schema');
+      }
+    });
+
+    it('should handle enum values correctly', () => {
+      const schema = toSomeSchema(z.enum(['low', 'medium', 'high']).describe('Priority level'));
+      // Verify the enum property directly
+      expect(schema.enum).toBeDefined();
+      const description = getPropertyDescription('priority', schema);
+
+      // Type is undefined for enum schemas, so we check the content partially
+      expect(description).toContain('priority:');
+      expect(description).toContain('(Priority level)');
+      expect(description).toContain('[one of: "low", "medium", "high"]');
+    });
   });
-  
-  it('should format property with constraints in the expected format', () => {
-    const propName = 'age';
-    const propType = 'number';
-    const propDesc = 'User age';
-    const constraints = ['min: 18', 'max: 120'];
-    
-    const formatted = formatPropertyWithConstraints(propName, propType, propDesc, constraints);
-    
-    expect(formatted).toBe('age: number (User age) [min: 18, max: 120]');
+
+  describe('Property Descriptions', () => {
+    it('should format properties with types and descriptions', () => {
+      const nameSchema = toSomeSchema(z.string().describe('User name'));
+      const description = getPropertyDescription('name', nameSchema);
+
+      expect(description).toBe('name: string (User name)');
+    });
+
+    it('should include constraints when available', () => {
+      const ageSchema = toSomeSchema(z.number().min(18).describe('User age'));
+      const description = getPropertyDescription('age', ageSchema, { includeConstraints: true });
+
+      expect(description).toBe('age: number (User age) [min: 18]');
+    });
+
+    it('should mark required properties', () => {
+      const emailSchema = toSomeSchema(z.email().describe('Email address'));
+      const description = getPropertyDescription('email', emailSchema, {
+        includeConstraints: true,
+        required: true,
+      });
+
+      // Email validation includes pattern constraint and required
+      expect(description).toContain('email: string (Email address)');
+      expect(description).toContain('[');
+      expect(description).toContain('required');
+      expect(description).toContain('pattern:');
+    });
   });
-  
-  it('should handle array constraints', () => {
-    const schema = z.array(z.string()).min(1).max(5).describe('Tags');
-    const jsonSchema = zodToJsonSchema(schema, { $refStrategy: 'none' });
-    
-    const schemaObj = jsonSchema as Record<string, unknown>;
-    const constraints = getPropertyConstraints(schemaObj);
-    
-    // Check the exact constraints array
-    expect(constraints).toEqual(['min items: 1', 'max items: 5']);
-    
-    // Format a complete property string as it would appear in the LLM prompt
-    const formatted = formatPropertyWithConstraints(
-      'tags', 
-      'array', 
-      'Tags',
-      constraints
-    );
-    
-    // Verify the exact complete formatted string
-    expect(formatted).toBe('tags: array (Tags) [min items: 1, max items: 5]');
+
+  describe('Hint Generation', () => {
+    describe('Output Structure for Schema with Properties', () => {
+      it('should generate appropriate guidance with description, schema and properties', () => {
+        // Create a hint with an object schema and documentation
+        const hint: Hint = {
+          schema: z.object({
+            name: z.string().min(3).describe('User name'),
+            age: z.number().min(18).describe('User age'),
+          }),
+          doc: 'Create a user profile',
+        };
+
+        // Generate the guidance output directly - no mocks
+        const result = generateSchemaInfoForHint('createUser', hint);
+
+        // Verify the structure of the output
+        expect(result).toContain('Description: Create a user profile');
+        expect(result).toContain('## Expected response format');
+        expect(result).toContain('- An object');
+        expect(result).toContain('### Properties');
+
+        // Verify name property details
+        expect(result).toContain('* **name**: string');
+        expect(result).toContain('User name');
+        expect(result).toContain('min: 3');
+
+        // Verify age property details
+        expect(result).toContain('* **age**: number');
+        expect(result).toContain('User age');
+        expect(result).toContain('min: 18');
+
+        // Verify the overall structure and order
+        const descIndex = result.indexOf('Description:');
+        const formatIndex = result.indexOf('## Expected response format');
+        const propsIndex = result.indexOf('### Properties');
+
+        // Check correct order of sections
+        expect(descIndex).toBeLessThan(formatIndex);
+        expect(formatIndex).toBeLessThan(propsIndex);
+      });
+    });
+
+    describe('Output Structure for Examples', () => {
+      it('should include a single example with the correct format', () => {
+        const exampleObject = { message: 'Hello, world!' };
+        const hint: Hint = {
+          schema: z.object({ message: z.string() }),
+          examples: [
+            {
+              args: ['Hello'],
+              returns: exampleObject,
+            },
+          ],
+        };
+
+        const result = generateSchemaInfoForHint('greet', hint);
+
+        // Verify example section header (singular for one example)
+        expect(result).toContain('## Example');
+        expect(result).not.toContain('## Examples'); // Should be singular
+
+        // Verify example content
+        expect(result).toContain('When called with "Hello"');
+        expect(result).toContain(JSON.stringify(exampleObject, null, 2));
+
+        // The result should have JSON code blocks
+        expect(result).toContain('```json');
+      });
+
+      it('should handle multiple examples with correct numbering', () => {
+        const hint: Hint = {
+          schema: z.number(),
+          examples: [
+            { args: [5], returns: 25 },
+            { args: [10], returns: 100 },
+          ],
+        };
+
+        const result = generateSchemaInfoForHint('square', hint);
+
+        // Verify examples section header uses the plural form for multiple examples
+        expect(result).toContain('## Examples');
+
+        // Check that the examples section only contains the plural form, not the singular form
+        // We need to check that it's not followed by a space or newline, which would indicate
+        // it's the singular form rather than part of the plural form
+        const singularHeaderRegex = /## Example[^s]/; // '## Example' not followed by 's'
+        expect(result).not.toMatch(singularHeaderRegex);
+
+        // Verify the examples are included in the output
+        // The first example
+        expect(result).toContain('When called with 5');
+        expect(result).toContain('```json\n25\n```');
+
+        // The second example
+        expect(result).toContain('When called with 10');
+        expect(result).toContain('```json\n100\n```');
+
+        // Verify both examples appear in the correct order
+        const firstExampleIndex = result.indexOf('When called with 5');
+        const secondExampleIndex = result.indexOf('When called with 10');
+        expect(firstExampleIndex).toBeLessThan(secondExampleIndex);
+      });
+    });
+
+    describe('Output Structure for Special Cases', () => {
+      it('should handle hint with only documentation', () => {
+        const hint: Hint = {
+          doc: 'This is a documentation-only hint',
+        };
+
+        const result = generateSchemaInfoForHint('docOnly', hint);
+
+        // Should only contain the description
+        expect(result).toBe('Description: This is a documentation-only hint\n\n');
+        expect(result).not.toContain('## Expected response format');
+        expect(result).not.toContain('Example');
+      });
+
+      it('should handle complex nested schemas', () => {
+        const hint: Hint = {
+          schema: z.object({
+            user: z.object({
+              profile: z.object({
+                details: z.object({
+                  name: z.string(),
+                  age: z.number(),
+                }),
+              }),
+            }),
+            settings: z.array(z.string()),
+          }),
+        };
+
+        const result = generateSchemaInfoForHint('complexSchema', hint);
+
+        // Check that the structure is properly explained
+        expect(result).toContain('- An object');
+        expect(result).toContain('* **user**: object');
+        expect(result).toContain('* **settings**: array');
+      });
+    });
+
+    describe('Integration with Hint Components', () => {
+      it('should integrate schema, documentation and examples correctly', () => {
+        const hint: Hint = {
+          schema: z.object({
+            query: z.string().min(1).describe('Search query'),
+          }),
+          doc: 'Search for content',
+          examples: [
+            { args: ['javascript'], returns: { results: ['JS tutorial', 'JS reference'] } },
+          ],
+        };
+
+        const result = generateSchemaInfoForHint('search', hint);
+
+        // Verify all components are present and in the correct order
+        const descIndex = result.indexOf('Description:');
+        const formatIndex = result.indexOf('## Expected response format');
+        const exampleIndex = result.indexOf('## Example');
+
+        // Check the ordering of sections
+        expect(descIndex).toBeLessThan(formatIndex);
+        expect(formatIndex).toBeLessThan(exampleIndex);
+
+        // Verify the content of each section
+        expect(result).toContain('Description: Search for content');
+        expect(result).toContain('* **query**: string');
+        expect(result).toContain('Search query');
+        expect(result).toContain('min: 1');
+        expect(result).toContain('When called with "javascript"');
+        expect(result).toContain('"results"');
+      });
+    });
   });
-  
-  it('should properly format complex object schemas with nested properties', () => {
-    const schema = z.object({
-      name: z.string().min(3).max(50).describe('User name'),
-      age: z.number().min(18).describe('User age'),
-      tags: z.array(z.string()).min(1).max(5).describe('User interests')
-    }).describe('User profile');
-    
-    const jsonSchema = zodToJsonSchema(schema, { $refStrategy: 'none' }) as Record<string, unknown>;
-    
-    // Check that the object has properties
-    expect(jsonSchema['type']).toBe('object');
-    expect(jsonSchema['properties']).toBeDefined();
-    
-    // Check individual properties - this would normally be done by the describeZodSchema function
-    const properties = jsonSchema['properties'] as Record<string, unknown>;
-    
-    // Check name property constraints and format
-    const nameConstraints = getPropertyConstraints(properties['name'] as Record<string, unknown>);
-    expect(nameConstraints).toEqual(['min: 3', 'max: 50']);
-    
-    const nameFormatted = formatPropertyWithConstraints(
-      'name', 
-      'string', 
-      'User name',
-      nameConstraints
-    );
-    expect(nameFormatted).toBe('name: string (User name) [min: 3, max: 50]');
-    
-    // Check age property constraints and format
-    const ageConstraints = getPropertyConstraints(properties['age'] as Record<string, unknown>);
-    expect(ageConstraints).toEqual(['min: 18']);
-    
-    const ageFormatted = formatPropertyWithConstraints(
-      'age', 
-      'number', 
-      'User age',
-      ageConstraints
-    );
-    expect(ageFormatted).toBe('age: number (User age) [min: 18]');
-    
-    // Check tags property constraints and format
-    const tagsConstraints = getPropertyConstraints(properties['tags'] as Record<string, unknown>);
-    expect(tagsConstraints).toEqual(['min items: 1', 'max items: 5']);
-    
-    const tagsFormatted = formatPropertyWithConstraints(
-      'tags', 
-      'array', 
-      'User interests',
-      tagsConstraints
-    );
-    expect(tagsFormatted).toBe('tags: array (User interests) [min items: 1, max items: 5]');
-    
-    // This simulates what a complete property list might look like in the schema description
-    const completePropertyList = [
-      nameFormatted,
-      ageFormatted,
-      tagsFormatted
-    ].join('\n');
-    
-    // Test the complete formatted output for all properties
-    const expectedOutput = 
-      'name: string (User name) [min: 3, max: 50]\n' +
-      'age: number (User age) [min: 18]\n' +
-      'tags: array (User interests) [min items: 1, max items: 5]';
-      
-    expect(completePropertyList).toBe(expectedOutput);
+
+  describe('Example Formatting', () => {
+    it('should format examples with single arguments correctly', () => {
+      const exampleObject = { status: 'success', data: [1, 2, 3] };
+      const example: Example = {
+        args: ['test'],
+        returns: exampleObject,
+      };
+
+      const expectedFormat = lines(
+        'When called with "test", the result should be:',
+        '',
+        jsonBlock(exampleObject),
+      );
+
+      expect(formatExampleInNaturalLanguage('testFunction', example)).toBe(expectedFormat);
+    });
+
+    it('should format examples with multiple arguments correctly', () => {
+      const exampleObject = { profile: { name: 'name', age: 25 } };
+      const example: Example = {
+        args: ['name', 25],
+        returns: exampleObject,
+      };
+
+      const expectedFormat = lines(
+        'When called with ("name", 25), the result should be:',
+        '',
+        jsonBlock(exampleObject),
+      );
+
+      expect(formatExampleInNaturalLanguage('createProfile', example)).toBe(expectedFormat);
+    });
+
+    it('should format examples with complex return values', () => {
+      const complexReturn = {
+        items: [
+          { id: 1, name: 'Item 1' },
+          { id: 2, name: 'Item 2' },
+        ],
+        pagination: {
+          total: 10,
+          page: 1,
+          limit: 2,
+        },
+      };
+
+      const example: Example = {
+        args: [{ page: 1, limit: 2 }],
+        returns: complexReturn,
+      };
+
+      const expectedFormat = lines(
+        'When called with {"page":1,"limit":2}, the result should be:',
+        '',
+        jsonBlock(complexReturn),
+      );
+
+      expect(formatExampleInNaturalLanguage('getItems', example)).toBe(expectedFormat);
+    });
   });
 });
