@@ -2,53 +2,69 @@
 trigger: always_on
 ---
 
-# Git Workflow
-
-This document outlines the preferred git workflow for this project.
+# Git Workflow & CI/CD
 
 ## Commit Practices
 
-### Viewing Changes During Commit
-
-When creating commits, we recommend using the verbose flag to review changes as you write your commit message:
-
+### Viewing Changes
+Use verbose flag to review changes while writing commit messages:
 ```bash
 git commit -v
 ```
 
-**Benefits:**
-
-- Shows a diff of all changes in your commit at the bottom of the editor
-- Allows you to review what you're committing while writing the message
-- Helps write more accurate and detailed commit messages
-- Provides a final opportunity to verify changes before committing
+Benefits: Shows diff in editor, helps write accurate messages, final change verification.
 
 ### Commit Message Format
-
-We follow the [Conventional Commits](https://www.conventionalcommits.org/) standard for commit messages:
+Follow [Conventional Commits](https://www.conventionalcommits.org/):
 
 ```
 <type>(<optional scope>): <description>
 
 <optional body>
-
-<optional footer>
 ```
 
 **Types:**
-
-- `feat`: A new feature
-- `fix`: A bug fix
+- `feat`: New feature
+- `fix`: Bug fix  
 - `docs`: Documentation changes
-- `style`: Changes that don't affect code functionality (formatting, etc.)
+- `style`: Formatting changes (no functionality impact)
 - `refactor`: Code changes that neither fix bugs nor add features
 - `test`: Adding or correcting tests
-- `chore`: Changes to build process, dependencies, etc.
+- `chore`: Build process, dependencies, etc.
 
 **Examples:**
-
 ```
-docs: enhance AI guidance with interaction workflow and testing policies
 feat(core): add response schema validation
 fix(parameter-mapper): correct path parameter handling
+docs: enhance AI guidance with interaction workflow
+```
+
+## CI/CD Workflows
+
+### GitHub Actions
+- **PR Validation**: Linting, type checking, tests, build verification, coverage
+- **Plan Release**: Creates release PRs based on changes to main
+- **Publish Release**: Tests, builds, publishes to npm with provenance
+- **CI**: Runs on push events with linting/testing
+
+### Standard Setup
+```yaml
+- uses: actions/checkout@v4
+  with:
+    fetch-depth: 0
+- uses: wyvox/action-setup-pnpm@v3
+  with:
+    node-version: 18
+```
+
+### Environment Variables
+- `GITHUB_TOKEN`: GitHub API access (auto-provided)
+- `NPM_TOKEN`: npm publishing (repository secret)
+
+### Coverage Reporting
+```yaml
+- name: Upload coverage to Codecov
+  uses: codecov/codecov-action@v3
+  with:
+    files: './coverage/coverage-final.json'
 ```

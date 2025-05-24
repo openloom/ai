@@ -2,55 +2,43 @@
 trigger: always_on
 ---
 
-# Testing Basics
-
-This document outlines the core testing principles and patterns for this project.
+# Testing Standards
 
 ## Test Structure
 
-Tests follow this general structure:
+Use Arrange-Act-Assert pattern:
 
 ```typescript
 it('descriptive test name', async () => {
-  // 1. Arrange - set up test data and conditions
-  const input = {
-    /* ... */
-  };
-
-  // 2. Act - perform the action being tested
+  // Arrange: setup
+  const input = { /* ... */ };
+  
+  // Act: perform action
   const result = someFunction(input);
-
-  // 3. Assert - verify the expected outcome
-  expect(result).toMatchObject({
-    /* expected properties */
-  });
+  
+  // Assert: verify outcome
+  expect(result).toMatchObject({ /* expected */ });
 });
 ```
 
 ## Test Abstractions
 
-The project uses high-level testing abstractions to make tests clearer and more maintainable:
+Use high-level abstractions over granular assertions:
 
 ```typescript
-// ❌ Avoid: Many granular assertions that test implementation details
-it('handles path parameters correctly', async () => {
-  const result = buildRequest(/* params */);
-
+// ❌ Avoid: Many granular assertions
+it('handles path parameters', async () => {
+  const result = buildRequest(params);
   expect(result.url).toBe('/test/42');
   expect(result.method).toBe('GET');
   expect(result.headers.get('content-type')).toBe('application/json');
-  expect(JSON.parse(await result.text())).toEqual({
-    /* expected body */
-  });
-  // Many more individual assertions...
+  // Many more assertions...
 });
 
-// ✅ Better: Using test factory functions and custom matchers
-it('handles path parameters correctly', async () => {
+// ✅ Better: Custom matchers and factories
+it('handles path parameters', async () => {
   const { build } = createOp('get', { id: 'path' });
-
   const request = build({ id: '42' });
-
   await expect(request).toMatchRequest({
     url: '/test/42',
     method: 'GET',
@@ -58,135 +46,114 @@ it('handles path parameters correctly', async () => {
 });
 ```
 
-### Key testing abstractions
+Key abstractions:
+- **Factory Functions**: createOp() for test environments
+- **Custom Matchers**: toMatchRequest() for multi-property verification
+- **Test Data Builders**: Use schema definitions for consistent test data
+- **Focused Scope**: One behavior per test
 
-1. **Factory Functions**
+## Output Verification
 
-   - createOp() creates a complete test environment with minimal parameters
-   - Encapsulates complex setup so individual tests remain focused
-   - Returns only what's needed to run the test
+### Prefer Full Output Testing
 
-2. **Custom Matchers**
-
-   - toMatchRequest() verifies multiple properties in a single assertion
-   - Makes expected behavior explicit in a declarative way
-   - Provides better error messages when tests fail
-
-3. **Test Data Builders**
-
-   - Tests use schema definitions (e.g., with Zod) to generate valid test data
-   - Consistent approach for complex object creation
-   - Decouples test data from test assertions
-
-4. **Focused Test Scope**
-
-   - Each test verifies one specific behavior
-   - Tests use descriptive names that serve as documentation
-   - Test setup is minimal and directly related to the behavior being tested
-
-## Implementation Access Restrictions
-
-### Avoid Modifying Private Implementation
+For text generation functions, use complete output verification:
 
 ```typescript
-// ❌ Avoid: Using Object.defineProperty to modify objects or access private members
-it('tests behavior by messing with internals', () => {
-  // Violates encapsulation and creates brittle tests
-  Object.defineProperty(someObject, 'privateMember', {
-    value: mockImplementation,
-    configurable: true,
-  });
-
-  // Test that relies on implementation details
-  expect(someObject.privateMember).toBe(mockImplementation);
+// ❌ Avoid: Fragmented contains checks
+it('generates prompt', () => {
+  const result = generatePrompt(schema);
+  expect(result).toContain('Properties');
+  expect(result).toContain('* **testProp**: string');
+  expect(result).toContain('[min: 5]');
 });
 
-// ✅ Better: Create test fixtures that represent the desired state
-it('tests behavior without touching internals', () => {
-  // Create a test fixture in a known state
-  const fixture = createTestFixture({
-    withBehavior: 'expected behavior',
-  });
+// ✅ Better: Full output verification
+it('generates prompt', () => {
+  const result = generatePrompt(schema);
+  expectOutput(result).toEqual(`
+### Properties
 
-  // Test the observable behavior
-  const result = fixture.performAction();
-  expect(result).toBe('expected result');
+- **testProp**: string (A test property) [min: 5]
+- **count**: number (Item count) [min: 1]
+  `);
 });
 ```
 
-**Never use `Object.defineProperty` in tests to:**
+Benefits:
+- Complete verification vs fragments
+- Better error messages with exact diffs
+- Living documentation of function behavior
+- Catches subtle formatting regressions
 
-- Access or modify private members (fields, methods)
-- Override methods or properties of objects under test
-- Expose internal state for test assertions
+Use full output testing utilities:
 
-Instead, create proper test fixtures and factory functions that represent the desired states without violating encapsulation.
+```typescript
+import { expectOutput } from './test-utils.ts';
+expectOutput(actualResult).toEqual(expectedOutput);
+```
+
+**When to use each:**
+- **Full output**: Text generation, templates, formatters, exact formatting matters
+- **Fragmented**: Very large outputs, dynamic content, integration tests
+
+## No Implementation Access
+
+Never use Object.defineProperty in tests:
+
+```typescript
+// ❌ Avoid: Modifying private implementation
+Object.defineProperty(someObject, 'privateMember', {
+  value: mockImplementation,
+  configurable: true,
+});
+
+// ✅ Better: Test fixtures in known state
+const fixture = createTestFixture({
+  withBehavior: 'expected behavior',
+});
+const result = fixture.performAction();
+expect(result).toBe('expected result');
+```
 
 ## No Mocks Policy
 
-The project strictly avoids using mocks in tests. Instead, we prefer real implementations with controlled inputs:
+Use real implementations with controlled inputs:
 
 ```typescript
-// ❌ Avoid: Using mocks or spies
-it('processes data correctly', () => {
-  const mockService = { process: jest.fn().mockReturnValue('processed') };
-  const handler = new DataHandler(mockService);
+// ❌ Avoid: Mocks and spies
+const mockService = { process: jest.fn().mockReturnValue('processed') };
 
-  handler.handleData('input');
-
-  expect(mockService.process).toHaveBeenCalledWith('input');
-});
-
-// ✅ Better: Using factory functions and real implementations
-it('processes data correctly', () => {
-  // Factory function creates a real implementation with controlled behavior
-  const { service, calls } = createTestService();
-  const handler = new DataHandler(service);
-
-  const result = handler.handleData('input');
-
-  expect(result).toBe('processed');
-  expect(calls).toEqual([{ method: 'process', args: ['input'] }]);
-});
+// ✅ Better: Factory functions with real implementations
+const { service, calls } = createTestService();
+const result = handler.handleData('input');
+expect(result).toBe('processed');
+expect(calls).toEqual([{ method: 'process', args: ['input'] }]);
 ```
 
-### Why Avoid Mocks?
+**Why avoid mocks:**
+- Brittle tests coupled to implementation
+- False positives when real implementation fails
+- Poor refactoring support
+- Obscured intent
 
-1. **Brittle Tests**: Mocks create tight coupling to implementation details
-2. **False Positives**: Tests can pass even when the real implementation would fail
-3. **Poor Refactoring Support**: Changing implementation requires changing mocks
-4. **Obscured Intent**: Mocks focus on interactions rather than behavior
+**Alternatives:**
+- Factory functions with instrumentation
+- In-memory services for databases/APIs
+- Dependency injection only when code uses interfaces
+- Realistic implementations over test-specific versions
 
-### Preferred Alternatives
+## Code Quality
 
-1. **Factory Functions**: Create real implementations with instrumentation
-2. **In-Memory Services**: For databases, APIs, etc.
-3. **Dependency Injection**: Only when the code is already using an interface abstraction
+Tests must follow same standards as production code:
 
-### Implementation Guidelines
+- **Strict Types**: No `any` or generic `Function` types
+- **Lint Compliance**: No disabled rules without justification
+- **Proper Typing**: All fixtures and implementations typed correctly
+- **No Type Assertions**: Avoid casting, use proper types
 
-- Only use alternative implementations when the code already uses an interface abstraction
-- Even with interfaces, prefer creating realistic implementations over simplified test-specific versions
-- Do not create interfaces just for testing if they would require more than a few fields and methods
-- Always prefer building realistic versions of lower-level components over abstracting them behind interfaces
+## Coverage
 
-## Code Coverage
-
-The project uses Istanbul for code coverage reporting:
-
-```typescript
-// Configuration in vitest.config.ts
-coverage: {
-  provider: 'istanbul',
-  reporter: ['text', 'json', 'html'],
-}
-```
-
-**Key practices:**
-
-- Coverage reports are generated in the `coverage` directory
-- Reports are uploaded to Codecov in CI workflows
-- Aim for high test coverage, especially for core functionality
-- The coverage directory is excluded from git
-
-> See [testing-advanced.md](testing-advanced.md) for information on dependency injection patterns and code quality requirements.
+Uses Istanbul for coverage reporting:
+- Reports in `coverage` directory (excluded from git)
+- Uploaded to Codecov in CI
+- Aim for high coverage on core functionality

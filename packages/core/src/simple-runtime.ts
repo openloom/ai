@@ -17,9 +17,9 @@ const quickjs = await newQuickJSAsyncWASMModuleFromVariant(variant);
 
 type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
 
-export interface Placeholder<TInput = unknown, TOutput = unknown> {
+export interface Placeholder {
   name: string;
-  hint: Hint<TInput, TOutput>;
+  hint: Hint;
 }
 
 export interface GlobalOptions {

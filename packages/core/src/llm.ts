@@ -157,7 +157,7 @@ const DEFAULT_JSON_SYSTEM_PROMPT =
 export async function callLLM<T extends JSONValue>(
   name: string,
   args: unknown[],
-  hint?: Hint<T>,
+  hint?: Hint,
   options: CompleteOptions = {},
 ): Promise<T> {
   // Set a default system prompt for JSON responses if none is provided

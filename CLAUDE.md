@@ -1,1 +1,3 @@
 - You can run `pnpm demo:basic` to look at the results of any changes and verify them.
+- Windsurf requires its rules files to be under 6000 characters
+- I don't want you to include Claude information in commit messages. The fact that I'm using Claude code is communicated here.

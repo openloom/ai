@@ -12,6 +12,7 @@ import {
   toSomeSchema,
   schemaIsType,
 } from './schema-description.ts';
+import { expectOutput } from './test-utils.ts';
 import type { Example, Hint } from './types.ts';
 
 describe('Schema Description', () => {
@@ -22,11 +23,9 @@ describe('Schema Description', () => {
       const numberSchema = toSomeSchema(z.number());
       const booleanSchema = toSomeSchema(z.boolean());
 
-      expect(getBasicTypeDescription(stringSchema)).toBe(
-        'A string value in double quotes (e.g., "example") - the response must be EXACTLY this format with quotes',
-      );
-      expect(getBasicTypeDescription(numberSchema)).toBe('A number value');
-      expect(getBasicTypeDescription(booleanSchema)).toBe('A boolean value (true or false)');
+      expect(getBasicTypeDescription(stringSchema)).toBe('A string');
+      expect(getBasicTypeDescription(numberSchema)).toBe('A number');
+      expect(getBasicTypeDescription(booleanSchema)).toBe('A boolean');
     });
 
     it('should correctly describe complex types', () => {
@@ -39,9 +38,7 @@ describe('Schema Description', () => {
 
     it('should handle schemas with descriptions', () => {
       const schema = toSomeSchema(z.string().describe('A custom string description'));
-      expect(getBasicTypeDescription(schema)).toBe(
-        'A string value in double quotes (e.g., "example") - the response must be EXACTLY this format with quotes',
-      );
+      expect(getBasicTypeDescription(schema)).toBe('A string (A custom string description)');
     });
   });
 
@@ -98,10 +95,7 @@ describe('Schema Description', () => {
       expect(schema.enum).toBeDefined();
       const description = getPropertyDescription('priority', schema);
 
-      // Type is undefined for enum schemas, so we check the content partially
-      expect(description).toContain('priority:');
-      expect(description).toContain('(Priority level)');
-      expect(description).toContain('[one of: "low", "medium", "high"]');
+      expectOutput(description).toEqual('priority: undefined (Priority level) [one of: "low", "medium", "high"]');
     });
   });
 
@@ -127,11 +121,10 @@ describe('Schema Description', () => {
         required: true,
       });
 
-      // Email validation includes pattern constraint and required
+      // The actual pattern from z.email() is complex, so let's check if it contains the key parts
       expect(description).toContain('email: string (Email address)');
-      expect(description).toContain('[');
-      expect(description).toContain('required');
-      expect(description).toContain('pattern:');
+      expect(description).toContain('[pattern:');
+      expect(description).toContain('required]');
     });
   });
 
@@ -150,28 +143,10 @@ describe('Schema Description', () => {
         // Generate the guidance output directly - no mocks
         const result = generateSchemaInfoForHint('testFunction', hint);
 
-        // Verify the structure of the output
-        expect(result).toContain('# Test function documentation');
-        
-        // Verify parameters section
-        expect(result).not.toContain('## Parameters');
-        
-        // Verify name property details
-        expect(result).toContain('## Output Format');
-        expect(result).toContain('An object with these properties');
-        expect(result).toContain('**name**: string (The name of the item)');
-        expect(result).toContain('**count**: number (The count of items) [min: 1]');
-        
-        // Verify the overall structure and order
-        const titleIndex = result.indexOf('# Test function documentation');
-        const outputFormatIndex = result.indexOf('## Output Format');
-        const nameIndex = result.indexOf('**name**:');
-        const countIndex = result.indexOf('**count**:');
-
-        // Check correct order of sections
-        expect(titleIndex).toBeLessThan(outputFormatIndex);
-        expect(outputFormatIndex).toBeLessThan(nameIndex);
-        expect(nameIndex).toBeLessThan(countIndex);
+        expectOutput(result).toEqual(`Test function documentation
+Returns: An object with these properties:
+- **name**: string (The name of the item)
+- **count**: integer (The count of items) [min: 1, max: 9007199254740991]`);
       });
     });
 
@@ -190,20 +165,16 @@ describe('Schema Description', () => {
 
         const result = generateSchemaInfoForHint('greet', hint);
 
-        // Verify example section header
-        expect(result).toContain('### Example');
-
-        // Verify example content includes input/output sections
-        expect(result).toContain('<input>');
-        expect(result).toContain('- "Hello"');
-        expect(result).toContain('</input>');
-        expect(result).toContain('<output>');
-        expect(result).toContain('"message": "Hello, world!"');
-        expect(result).toContain('</output>');
-
-        // The result should include the parameters section
-        expect(result).not.toContain('## Parameters');
-        expect(result).toContain('## Output Format');
+        expectOutput(result).toEqual(`Returns: An object with these properties:
+- **message**: string
+Examples:
+Example 1:
+Input: [
+  "Hello"
+]
+Output: {
+  "message": "Hello, world!"
+}`);
       });
 
       it('should handle multiple examples with correct numbering', () => {
@@ -219,20 +190,19 @@ describe('Schema Description', () => {
 
         const result = generateSchemaInfoForHint('square', hint);
 
-        // Verify examples section
-        expect(result).toContain('### Example');
-
-        // Verify the examples include input/output sections
-        expect(result).toContain('<input>');
-        expect(result).toContain('- 5');
-        expect(result).toContain('</input>');
-        expect(result).toContain('<output>');
-        expect(result).toContain('25');
-        expect(result).toContain('</output>');
-        
-        // Should have two example sections
-        const exampleSections = result.split('### Example').length - 1;
-        expect(exampleSections).toBe(2);
+        expectOutput(result).toEqual(`Returns: An object with these properties:
+- **result**: string
+Examples:
+Example 1:
+Input: [
+  5
+]
+Output: 25
+Example 2:
+Input: [
+  10
+]
+Output: 100`);
       });
 
       it('should handle hint with only documentation', () => {
@@ -242,13 +212,7 @@ describe('Schema Description', () => {
 
         const result = generateSchemaInfoForHint('docOnly', hint);
 
-        // Should contain the description in the title
-        expect(result).toContain('# This is a documentation-only hint');
-
-        // For doc-only hints, we don't expect format requirements or examples
-        expect(result).not.toContain('## Parameters');
-        expect(result).not.toContain('## Output Format');
-        expect(result).not.toContain('### Example');
+        expectOutput(result).toEqual('This is a documentation-only hint');
       });
 
       it('should handle complex nested schemas', () => {
@@ -269,11 +233,20 @@ describe('Schema Description', () => {
 
         const result = generateSchemaInfoForHint('updateUser', hint);
 
-        // Check that the structure is properly explained
-        expect(result).toContain('## Output Format');
-        expect(result).toContain('An object with these properties');
-        expect(result).toContain('**user**: object');
-        expect(result).toContain('**settings**: array');
+        expectOutput(result).toEqual(`Returns: An object with these properties:
+- **user**: object
+- **settings**: array of strings
+Examples:
+Example 1:
+Input: [
+  {
+    "name": "test",
+    "age": 30
+  }
+]
+Output: {
+  "success": true
+}`);
       });
 
       it('should integrate schema, documentation and examples correctly', () => {
@@ -292,22 +265,22 @@ describe('Schema Description', () => {
 
         const result = generateSchemaInfoForHint('search', hint);
 
-        // Check that all sections are present
-        expect(result).toContain('# Search for content');
-        expect(result).toContain('## Parameters');
-        expect(result).toContain('**query**: string (Search query) [min: 1]');
-        expect(result).toContain('## Output Format');
-        expect(result).toContain('An object with these properties');
-        expect(result).toContain('**results**: array of strings');
-
-        // Check example format
-        expect(result).toContain('### Example');
-        expect(result).toContain('<input>');
-        expect(result).toContain('- "javascript"');
-        expect(result).toContain('<output>');
-        expect(result).toContain('"results": [');
-        expect(result).toContain('"JS tutorial"');
-        expect(result).toContain('"JS reference"');
+        expectOutput(result).toEqual(`Search for content
+Parameters:
+- query (required): string (Search query) [min: 1]
+Returns: An object with these properties:
+- **results**: array of strings
+Examples:
+Example 1:
+Input: [
+  "javascript"
+]
+Output: {
+  "results": [
+    "JS tutorial",
+    "JS reference"
+  ]
+}`);
       });
     });
   });

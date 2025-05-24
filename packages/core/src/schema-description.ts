@@ -506,6 +506,64 @@ export function describeSchema(schema: z.ZodType): string {
       }
     }
 
+    // Handle union types (anyOf)
+    if (Array.isArray(typedSchema['anyOf']) && typedSchema['anyOf'].length > 0) {
+      const unionOptions = typedSchema['anyOf'] as Record<string, unknown>[];
+      const optionDescriptions = unionOptions.map(option => {
+        const optionType = option['type'] as string;
+        const optionDescription = option['description'] as string | undefined;
+        
+        // For objects, try to find discriminator information
+        if (optionType === 'object') {
+          const properties = option['properties'] as Record<string, Record<string, unknown>> | undefined;
+          if (properties) {
+            // Look for literal/const fields that might be discriminators
+            const discriminatorInfo = Object.entries(properties).find(([_, propSchema]) => {
+              return propSchema['const'] !== undefined;
+            });
+            
+            if (discriminatorInfo) {
+              const [fieldName, propSchema] = discriminatorInfo;
+              const constValue = propSchema['const'] as string;
+              return `${optionType} (when ${fieldName}="${constValue}")`;
+            }
+          }
+        }
+        
+        if (optionDescription) {
+          return `${optionType} (${optionDescription})`;
+        }
+        return optionType;
+      });
+      
+      description = `One of: ${optionDescriptions.join(' | ')}`;
+    }
+
+    // Handle oneOf (alternative union syntax)
+    if (Array.isArray(typedSchema['oneOf']) && typedSchema['oneOf'].length > 0) {
+      const unionOptions = typedSchema['oneOf'] as Record<string, unknown>[];
+      const optionDescriptions = unionOptions.map(option => {
+        const optionType = option['type'] as string;
+        const optionDescription = option['description'] as string | undefined;
+        
+        if (optionDescription) {
+          return `${optionType} (${optionDescription})`;
+        }
+        return optionType;
+      });
+      
+      description = `Exactly one of: ${optionDescriptions.join(' | ')}`;
+    }
+
+    // Handle record types (object with propertyNames and additionalProperties)
+    if (typedSchema['type'] === 'object' && 
+        typedSchema['propertyNames'] && 
+        typedSchema['additionalProperties']) {
+      const keyType = (typedSchema['propertyNames'] as Record<string, unknown>)['type'] as string;
+      const valueType = (typedSchema['additionalProperties'] as Record<string, unknown>)['type'] as string;
+      description = `Object where keys are ${keyType}s and values are ${valueType}s`;
+    }
+
     // Handle enum values
     if (Array.isArray(typedSchema['enum']) && typedSchema['enum'].length > 0) {
       const enumDescription = getEnumDescription(typedSchema['enum'] as unknown[]);
@@ -565,7 +623,7 @@ export function describeSchema(schema: z.ZodType): string {
  * Generate a human-friendly description of a schema based on a hint
  */
 export function generateSchemaInfoForHint(
-  functionName: string,
+  _functionName: string,
   hint: Hint,
 ): string {
   const effectiveArgs = hint.args;

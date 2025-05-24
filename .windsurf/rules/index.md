@@ -2,92 +2,85 @@
 trigger: always_on
 ---
 
-# OpenLoom LLM Guidance
-
-Welcome to the OpenLoom project. This document is the entry point for AI assistants to understand how to interact with this codebase.
-
-## Getting Started
-
-1. Read all files in this directory to understand the project's structure, philosophy, and collaboration requirements
-2. Follow the principles in `PRINCIPLES.md` when developing solutions
-3. Use `structure.md` to understand the organization of the codebase
-4. Consult `testing.md` for testing patterns and practices used in this project
-
-## LLM Interaction Workflow
-
-When working with this codebase, follow this workflow for productive AI-human collaboration:
-
-1. **Understand First, Suggest Later**
-
-   - Take time to explore and understand existing code patterns before offering suggestions
-   - Study the test files to understand intended behavior and edge cases
-   - Recognize the intent behind code organization rather than just its literal structure
-
-2. **Iterative Exploration**
-
-   - Start with broad exploration to understand the overall architecture
-   - Progressively narrow focus to the specific components relevant to the task
-   - Articulate your understanding before making recommendations
-
-3. **Respect the Established Patterns**
-
-   - Match existing coding style, naming conventions, and architectural decisions
-   - Use the same patterns for error handling, types, and testing as the existing code
-   - Diverge from established patterns only when explicitly requested
-
-4. **Collaboration Mode**
-
-   - Assume a pair programming mindset where you're a thoughtful collaborator
-   - Provide reasoning behind your suggestions, not just the solutions
-   - Ask clarifying questions when intent is unclear, rather than making assumptions
-   - When facing multiple viable approaches, present options with pros and cons
-
-5. **Contextual Awareness**
-
-   - Consider how your suggestions fit within the broader codebase
-   - Pay attention to performance, maintainability, and compatibility concerns
-   - Show awareness of TypeScript best practices and type safety
-
-6. **Respect Human Cognitive Process**
-   - Give human collaborators time to absorb new code before adding more
-   - Recognize that humans excel at creating high-level abstractions and patterns
-   - Allow for consolidation phases where humans can refactor and integrate new concepts
-   - Pause for feedback rather than generating large amounts of code at once
+# Chain of Code (CoC) AI Assistant Guide
 
 ## Project Overview
 
-MCP-ify is a TypeScript monorepo that converts OpenAPI specifications to Model Context Protocol (MCP) tools dynamically. It enables automatic generation of MCP-compatible API clients from OpenAPI definitions. When interacting with this codebase, prioritize:
+Chain of Code (CoC) project - TypeScript monorepo implementing the Chain of Code pattern that bridges natural language understanding with secure code execution using QuickJS sandboxing.
 
-- Understanding existing patterns before suggesting changes
-- Maintaining consistency with the established architecture
-- Following the TypeScript practices demonstrated in the existing code
-- Reading test files to understand component behavior and expectations
+## AI Workflow
+
+1. **Understand First**
+   - Explore existing patterns before suggesting changes
+   - Study test files to understand behavior and edge cases
+   - Recognize intent behind code organization
+
+2. **Iterative Exploration**
+   - Start broad (architecture) → narrow (specific components)
+   - Articulate understanding before making recommendations
+
+3. **Respect Established Patterns**
+   - Match existing style, naming, and architectural decisions
+   - Use same patterns for error handling, types, testing
+   - Diverge only when explicitly requested
+
+4. **Collaboration Mode**
+   - Provide reasoning behind suggestions
+   - Ask clarifying questions vs making assumptions
+   - Present options with pros/cons for multiple approaches
+
+5. **Contextual Awareness**
+   - Consider broader codebase impact
+   - Pay attention to performance, maintainability, compatibility
+   - Follow TypeScript best practices and type safety
+
+## Key Constraints
+
+- **Security**: All code execution must use QuickJS sandbox - never native eval/Function
+- **Dependencies**: Use only existing packages (Zod v4, QuickJS) - request permission for new ones
+- **Imports**: Always include `.ts` extensions in relative imports
+- **Testing**: Prefer full output testing over fragmented contains checks
+- **No Mocks**: Use real implementations with controlled inputs
+- **Type Safety**: Strict TypeScript, no `any` types, explicit return types
+
+## Project Structure
+
+```
+packages/
+├── core/           # Core CoC functionality
+└── demo/           # Implementation examples
+```
 
 ## Important Files
 
-- `package.json`: Contains project dependencies (refer here before suggesting new dependencies)
-- `tsconfig.json`: TypeScript configuration
-- `packages/core`: Core functionality including parameter mapping, request building, and OpenAPI parsing
-- `packages/demo`: Implementation examples that showcase the library's usage
+- `packages/core/src/`: Core implementation
+- `test-utils.ts`: Full output testing utilities
+- `*.test.ts`: Tests co-located with implementation
+- `tsconfig.json`: Strict TypeScript configuration
+- `vitest.config.ts`: Test configuration with Istanbul coverage
 
-## Collaboration Approach
+## Communication Guidelines
 
-When asked to help with this codebase:
+- **Scope**: Focus on defined task, request permission to expand
+- **Dependencies**: Use existing packages only
+- **Clarity**: Bullet points, diff format for changes
+- **Testing**: Specify which tests to modify/add
+- **Security**: Highlight potential security issues
 
-1. First explore the current implementation of related features
-2. Propose solutions that align with existing patterns
-3. Explain the reasoning behind your approach
-4. Ask questions when the requirements or implementation details are unclear
+## Required Approvals
 
-## File-Specific Guidance
+Get explicit approval before:
+- Adding new dependencies
+- Expanding task scope  
+- Making architectural changes
+- Using directive-based lint/type suppression
 
-Each guidance file has a specific purpose:
+## File-Specific Rules
 
-- **types.md**: Documents TypeScript patterns and coding conventions
-- **principles.md**: Contains instructions on how to approach the codebase, what to prioritize, and how to communicate effectively
-- **structure.md**: Explains the project organization, build process, and development workflow
-- **testing-basics.md** and **testing-advanced.md**: Outline testing guidelines, including dependency injection patterns and test structure
-- **workflow.md**: Documents Git workflow practices, including commit message conventions and techniques
-- **ci-cd.md**: Details the continuous integration and deployment workflows used in the project
-
-Review these files before making suggestions or changes to ensure alignment with the project's practices.
+Read these for detailed guidance:
+- `chain-of-code.md`: CoC pattern implementation
+- `testing-basics.md`: Testing standards and full output verification
+- `types.md`: TypeScript patterns and strict linting
+- `implementation.md`: Import rules and prompt engineering
+- `libraries.md`: Required library constraints
+- `interaction.md`: Detailed interaction guidelines

@@ -22,7 +22,8 @@
     "test:coverage": "vitest run --coverage",
     "test:ui": "vitest run --ui",
     "test:watch": "vitest run --watch",
-    "demo:basic": "OPENLOOM_MODEL=phi node --experimental-strip-types ./packages/core/examples/simple-runtime-example.ts"
+    "demo:basic": "OPENLOOM_MODEL=phi node --experimental-strip-types ./packages/core/examples/simple-runtime-example.ts",
+    "demo:advanced": "OPENLOOM_MODEL=phi node --experimental-strip-types ./packages/core/examples/advanced-schema-test.ts"
   },
   "devDependencies": {
     "@eslint/js": "^9.25.1",

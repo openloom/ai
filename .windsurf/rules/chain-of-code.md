@@ -2,91 +2,73 @@
 trigger: manual
 ---
 
-# Chain of Code (CoC) Implementation Rules
+# Chain of Code (CoC) Implementation
 
-## 📚 Research Background
-
-Chain of Code (CoC) is an innovative approach that bridges natural language understanding with code execution. This rule defines how to implement and work with the Chain of Code pattern in the OpenLoom AI project.
-
-## 🧠 Core Principles
+## Core Principles
 
 1. **Code as Universal Interface**
-
-   - Treat code as the primary interface between natural language and execution
+   - Code bridges natural language and execution
    - Generate executable code from natural language queries
-   - Use language models to handle undefined behaviors and edge cases
+   - Use LLM for undefined behaviors and edge cases
 
 2. **Progressive Refinement**
-
    - Start with simple code generation
    - Iteratively refine based on execution feedback
    - Combine deterministic execution with LM assistance
 
 3. **Safe Execution**
-   - Execute code in a secure sandbox
-   - Implement strict resource limits
+   - Execute code in secure QuickJS sandbox only
+   - Implement strict resource limits and timeouts
    - Provide clear error handling and fallbacks
 
-## 🛠 Implementation Guidelines
+## Implementation Guidelines
 
 ### Code Generation
-
-- Generate TypeScript/JavaScript code that follows project conventions
-- Include type annotations for better type safety
+- Generate TypeScript/JavaScript following project conventions
+- Include type annotations for type safety
 - Add comments explaining complex logic
 - Prefer functional programming patterns
 
 ### Error Handling
-
 - Implement comprehensive error boundaries
-- Provide meaningful error messages
-- Include fallback mechanisms when code execution fails
-- Log errors with sufficient context
+- Provide meaningful error messages with context
+- Include fallback mechanisms when execution fails
+- Log errors with sufficient debugging context
 
 ### LM Integration
-
-- Use the LM for:
-  - Handling undefined behaviors
-  - Providing natural language explanations
-  - Suggesting code improvements
-  - Generating test cases
+Use LM for:
+- Handling undefined behaviors
+- Providing natural language explanations
+- Suggesting code improvements
+- Generating test cases
 
 ### Performance
-
 - Optimize for both cold and warm starts
 - Implement caching where appropriate
 - Monitor and log performance metrics
 - Set reasonable timeouts and resource limits
 
-## 🔄 Workflow Integration
+## CoC Workflow
 
 1. **Code Generation**
-
-   - Parse user intent
-   - Generate initial code
+   - Parse user intent from natural language
+   - Generate initial executable code
    - Validate syntax and structure
 
 2. **Execution**
-
-   - Run in sandboxed environment
-   - Capture execution results
-   - Handle errors gracefully
+   - Run in QuickJS sandboxed environment
+   - Capture execution results and outputs
+   - Handle errors gracefully with fallbacks
 
 3. **Refinement**
    - Analyze execution results
-   - Refine code if needed
+   - Refine code if needed based on feedback
    - Provide explanations for changes
 
-## ✅ Quality Standards
+## Quality Standards
 
 - All generated code must be properly typed
 - Include appropriate error handling
-- Follow project code style
+- Follow project code style and conventions
 - Include relevant comments and documentation
-- Add unit tests for critical paths
-
-## 📚 References
-
-- [Chain of Code Research Paper](https://chain-of-code.github.io/paper.pdf)
-- [Heroku Inference API Docs](https://devcenter.heroku.com/articles/heroku-inference)
-- [QuickJS Documentation](https://github.com/justjake/quickjs-emscripten)
+- Add unit tests for critical execution paths

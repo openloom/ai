@@ -9,7 +9,7 @@ const registry = new Map<string, RegisteredPlaceholder>();
  * @param hint Metadata to guide the LLM
  * @returns A function that can be called to get a Promise that resolves to the LLM's response
  */
-export function placeholder<T = unknown>(name: string, hint: Hint<T> = {}): PlaceholderFunction<T> {
+export function placeholder<T = unknown>(name: string, hint: Hint = {}): PlaceholderFunction<T> {
   // Create a function that will be called when the placeholder is invoked
   const fn = (..._args: unknown[]): Promise<T> => {
     // This will be replaced by the QuickJS runtime
