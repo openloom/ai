@@ -1,6 +1,5 @@
 import type { JSONSchema } from 'zod/v4/core';
 
-import { formatExampleInNaturalLanguage } from './schema-description.ts';
 import type { Example } from './types.ts';
 
 type SomeSchema = JSONSchema.Schema;
@@ -48,16 +47,18 @@ export class SchemaFormatSection implements PromptSection {
    * Creates a schema format section with improved constraint formatting
    */
   static create(typeDescription: string, constraints?: string[]): SchemaFormatSection {
-    return new SchemaFormatSection(typeDescription, constraints ?? []);
+    return new SchemaFormatSection(typeDescription, constraints);
   }
 
   readonly type = 'schemaFormat';
   #typeDescription: string;
   #constraints?: string[];
 
-  private constructor(typeDescription: string, constraints: string[]) {
+  private constructor(typeDescription: string, constraints?: string[]) {
     this.#typeDescription = typeDescription;
-    this.#constraints = constraints;
+    if (constraints && constraints.length > 0) {
+      this.#constraints = [...constraints];
+    }
   }
 
   get typeDescription(): string {
@@ -69,34 +70,18 @@ export class SchemaFormatSection implements PromptSection {
   }
 
   render(): string {
-    let rendered = `## Expected response format\n\n- ${this.#typeDescription}`;
+    // Use PROMPTS.md format: "### A [type] (description) [constraints]"
+    let rendered = `### ${this.#typeDescription}`;
 
-    // Format constraints in a more readable way
+    // Add constraints in square brackets if any
     if (this.#constraints && this.#constraints.length > 0) {
-      if (this.#constraints.length === 1) {
-        rendered += ` with ${this.#constraints[0]}`;
-      } else {
-        rendered += ` with the following constraints:\n`;
-        this.#constraints.forEach((constraint) => {
-          rendered += `  - ${constraint}\n`;
-        });
-      }
+      rendered += ` [${this.#constraints.join(', ')}]`;
     }
 
     return rendered;
   }
 }
 
-/**
- * Creates a schema format section with improved constraint formatting
- * @deprecated Use SchemaFormatSection.create() instead
- */
-export function createSchemaFormatSection(
-  typeDescription: string,
-  constraints?: string[],
-): SchemaFormatSection {
-  return SchemaFormatSection.create(typeDescription, constraints);
-}
 
 /**
  * Property information for object schemas
@@ -107,6 +92,7 @@ export interface PropertyInfo {
   description: string | undefined;
   constraints: string[] | undefined;
   required: boolean | undefined;
+  example?: unknown;
 }
 
 /**
@@ -148,49 +134,64 @@ export class PropertiesSection implements PromptSection {
 
     const renderedProperties = sortedProperties
       .map((p) => {
-        // Format the property name and type
-        const requiredMark = p.required ? '* ' : ''; // Add asterisk for required properties
-        let propStr = `${requiredMark}**${p.name}**: ${p.type}`;
+        // Format: - **propertyName**: type (description) [constraint1, constraint2]
+        let propStr = `- **${p.name}**: ${p.type}`;
 
-        // Add indented description if available
+        // Add description in parentheses if available
         if (p.description) {
-          propStr += `\n  ${p.description}`;
+          propStr += ` (${p.description})`;
         }
 
-        // Handle constraints for better readability
+        // Format constraints in square brackets
         const constraints: string[] = [];
         if (p.constraints && p.constraints.length > 0) {
           constraints.push(...p.constraints);
         }
 
-        // Only add 'required' to constraints list if it's not already marked with asterisk
-        // and we're not using the indented format below
-        if (p.required && constraints.length > 0) {
-          constraints.push('required');
-        }
-
-        // Format constraints as a sub-list when there are multiple
         if (constraints.length > 0) {
-          if (constraints.length === 1) {
-            propStr += `\n  Constraint: ${constraints[0]}`;
-          } else {
-            propStr += `\n  Constraints:`;
-            constraints.forEach((constraint) => {
-              propStr += `\n    - ${constraint}`;
-            });
-          }
+          propStr += ` [${constraints.join(', ')}]`;
         }
 
-        return `- ${propStr}`;
+        return propStr;
       })
-      .join('\n\n'); // Add extra spacing between properties for readability
+      .join('\n');
 
-    // Add a legend for the required property marking
-    const legend = sortedProperties.some((p) => p.required)
-      ? '\n(* indicates required properties)\n'
-      : '';
+    return `\n\n### Properties\n\n${renderedProperties}`;
+  }
+}
 
-    return `\n\n### Properties${legend}\n\n${renderedProperties}`;
+/**
+ * Section for single example (backward compatibility)
+ */
+export class ExampleSection implements PromptSection {
+  /**
+   * Creates an example section
+   */
+  static create(functionName: string, examples: { args: unknown[]; returns: unknown }[]): ExampleSection {
+    return new ExampleSection(functionName, examples);
+  }
+
+  readonly type = 'example';
+  #functionName: string;
+  #examples: { args: unknown[]; returns: unknown }[];
+
+  private constructor(functionName: string, examples: { args: unknown[]; returns: unknown }[]) {
+    this.#functionName = functionName;
+    this.#examples = examples;
+  }
+
+  get functionName(): string {
+    return this.#functionName;
+  }
+
+  get examples(): { args: unknown[]; returns: unknown }[] {
+    return this.#examples;
+  }
+
+  render(): string {
+    return this.#examples
+      .map((example) => formatExampleInNaturalLanguage(this.#functionName, example, { includeFunctionName: true }))
+      .join('\n\n');
   }
 }
 
@@ -287,6 +288,7 @@ export function extractPropertyInfo(
   const type = isValidSchema(schema) && 'type' in schema ? String(schema.type) : 'unknown';
   const description =
     isValidSchema(schema) && 'description' in schema ? String(schema.description) : undefined;
+  const example = isValidSchema(schema) && 'example' in schema ? (schema as Record<string, unknown>)['example'] : undefined;
 
   return {
     name,
@@ -294,6 +296,7 @@ export function extractPropertyInfo(
     description,
     constraints: extractConstraints(schema),
     required,
+    example,
   };
 }
 
@@ -363,4 +366,40 @@ function extractConstraints(schema: SomeSchema): string[] {
   }
 
   return constraints;
+}
+
+/**
+ * Formats an example following PROMPTS.md specification with <input>/<output> format
+ */
+export function formatExampleInNaturalLanguage(
+  funcName: string,
+  example: { args: unknown[]; returns: unknown },
+  options: { includeFunctionName?: boolean } = {},
+): string {
+  const { includeFunctionName = false } = options;
+  
+  let exampleText = '### Example\n\n';
+  
+  // Format input section
+  exampleText += '<input>\n';
+  
+  if (includeFunctionName) {
+    // Include function name in call format
+    const argsText = example.args.map((arg) => JSON.stringify(arg)).join(', ');
+    exampleText += `${funcName}(${argsText})\n`;
+  } else {
+    // Show arguments as list items
+    example.args.forEach((arg) => {
+      exampleText += `- ${JSON.stringify(arg)}\n`;
+    });
+  }
+  
+  exampleText += '</input>\n\n';
+  
+  // Format output section
+  exampleText += '<output>\n';
+  exampleText += JSON.stringify(example.returns, null, 2);
+  exampleText += '\n</output>';
+
+  return exampleText;
 }

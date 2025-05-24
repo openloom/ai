@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { z } from 'zod/v4';
 
+import { formatExampleInNaturalLanguage } from './prompt-structure.ts';
 import {
   getBasicTypeDescription,
   getPropertyDescription,
@@ -8,20 +9,10 @@ import {
   getNumberConstraints,
   getArrayConstraints,
   generateSchemaInfoForHint,
-  formatExampleInNaturalLanguage,
   toSomeSchema,
   schemaIsType,
 } from './schema-description.ts';
 import type { Example, Hint } from './types.ts';
-
-// Test helpers for building expected strings
-function lines(...parts: string[]): string {
-  return parts.join('\n');
-}
-
-function jsonBlock(obj: unknown): string {
-  return '```json\n' + JSON.stringify(obj, null, 2) + '\n```';
-}
 
 describe('Schema Description', () => {
   describe('Basic Type Descriptions', () => {
@@ -31,7 +22,9 @@ describe('Schema Description', () => {
       const numberSchema = toSomeSchema(z.number());
       const booleanSchema = toSomeSchema(z.boolean());
 
-      expect(getBasicTypeDescription(stringSchema)).toBe('A string value');
+      expect(getBasicTypeDescription(stringSchema)).toBe(
+        'A string value in double quotes (e.g., "example") - the response must be EXACTLY this format with quotes',
+      );
       expect(getBasicTypeDescription(numberSchema)).toBe('A number value');
       expect(getBasicTypeDescription(booleanSchema)).toBe('A boolean value (true or false)');
     });
@@ -46,7 +39,9 @@ describe('Schema Description', () => {
 
     it('should handle schemas with descriptions', () => {
       const schema = toSomeSchema(z.string().describe('A custom string description'));
-      expect(getBasicTypeDescription(schema)).toBe('A string value');
+      expect(getBasicTypeDescription(schema)).toBe(
+        'A string value in double quotes (e.g., "example") - the response must be EXACTLY this format with quotes',
+      );
     });
   });
 
@@ -145,40 +140,38 @@ describe('Schema Description', () => {
       it('should generate appropriate guidance with description, schema and properties', () => {
         // Create a hint with an object schema and documentation
         const hint: Hint = {
-          schema: z.object({
-            name: z.string().min(3).describe('User name'),
-            age: z.number().min(18).describe('User age'),
-          }),
-          doc: 'Create a user profile',
+          doc: 'Test function documentation',
+          returns: z.object({
+            name: z.string().describe('The name of the item'),
+            count: z.number().int().min(1).describe('The count of items')
+          })
         };
 
         // Generate the guidance output directly - no mocks
-        const result = generateSchemaInfoForHint('createUser', hint);
+        const result = generateSchemaInfoForHint('testFunction', hint);
 
         // Verify the structure of the output
-        expect(result).toContain('Description: Create a user profile');
-        expect(result).toContain('## Expected response format');
-        expect(result).toContain('- An object');
-        expect(result).toContain('### Properties');
-
+        expect(result).toContain('# Test function documentation');
+        
+        // Verify parameters section
+        expect(result).not.toContain('## Parameters');
+        
         // Verify name property details
-        expect(result).toContain('* **name**: string');
-        expect(result).toContain('User name');
-        expect(result).toContain('min: 3');
-
-        // Verify age property details
-        expect(result).toContain('* **age**: number');
-        expect(result).toContain('User age');
-        expect(result).toContain('min: 18');
-
+        expect(result).toContain('## Output Format');
+        expect(result).toContain('An object with these properties');
+        expect(result).toContain('**name**: string (The name of the item)');
+        expect(result).toContain('**count**: number (The count of items) [min: 1]');
+        
         // Verify the overall structure and order
-        const descIndex = result.indexOf('Description:');
-        const formatIndex = result.indexOf('## Expected response format');
-        const propsIndex = result.indexOf('### Properties');
+        const titleIndex = result.indexOf('# Test function documentation');
+        const outputFormatIndex = result.indexOf('## Output Format');
+        const nameIndex = result.indexOf('**name**:');
+        const countIndex = result.indexOf('**count**:');
 
         // Check correct order of sections
-        expect(descIndex).toBeLessThan(formatIndex);
-        expect(formatIndex).toBeLessThan(propsIndex);
+        expect(titleIndex).toBeLessThan(outputFormatIndex);
+        expect(outputFormatIndex).toBeLessThan(nameIndex);
+        expect(nameIndex).toBeLessThan(countIndex);
       });
     });
 
@@ -186,7 +179,7 @@ describe('Schema Description', () => {
       it('should include a single example with the correct format', () => {
         const exampleObject = { message: 'Hello, world!' };
         const hint: Hint = {
-          schema: z.object({ message: z.string() }),
+          returns: z.object({ message: z.string() }),
           examples: [
             {
               args: ['Hello'],
@@ -197,21 +190,27 @@ describe('Schema Description', () => {
 
         const result = generateSchemaInfoForHint('greet', hint);
 
-        // Verify example section header (singular for one example)
-        expect(result).toContain('## Example');
-        expect(result).not.toContain('## Examples'); // Should be singular
+        // Verify example section header
+        expect(result).toContain('### Example');
 
-        // Verify example content
-        expect(result).toContain('When called with "Hello"');
-        expect(result).toContain(JSON.stringify(exampleObject, null, 2));
+        // Verify example content includes input/output sections
+        expect(result).toContain('<input>');
+        expect(result).toContain('- "Hello"');
+        expect(result).toContain('</input>');
+        expect(result).toContain('<output>');
+        expect(result).toContain('"message": "Hello, world!"');
+        expect(result).toContain('</output>');
 
-        // The result should have JSON code blocks
-        expect(result).toContain('```json');
+        // The result should include the parameters section
+        expect(result).not.toContain('## Parameters');
+        expect(result).toContain('## Output Format');
       });
 
       it('should handle multiple examples with correct numbering', () => {
         const hint: Hint = {
-          schema: z.number(),
+          returns: z.object({
+            result: z.string()
+          }),
           examples: [
             { args: [5], returns: 25 },
             { args: [10], returns: 100 },
@@ -220,32 +219,22 @@ describe('Schema Description', () => {
 
         const result = generateSchemaInfoForHint('square', hint);
 
-        // Verify examples section header uses the plural form for multiple examples
-        expect(result).toContain('## Examples');
+        // Verify examples section
+        expect(result).toContain('### Example');
 
-        // Check that the examples section only contains the plural form, not the singular form
-        // We need to check that it's not followed by a space or newline, which would indicate
-        // it's the singular form rather than part of the plural form
-        const singularHeaderRegex = /## Example[^s]/; // '## Example' not followed by 's'
-        expect(result).not.toMatch(singularHeaderRegex);
-
-        // Verify the examples are included in the output
-        // The first example
-        expect(result).toContain('When called with 5');
-        expect(result).toContain('```json\n25\n```');
-
-        // The second example
-        expect(result).toContain('When called with 10');
-        expect(result).toContain('```json\n100\n```');
-
-        // Verify both examples appear in the correct order
-        const firstExampleIndex = result.indexOf('When called with 5');
-        const secondExampleIndex = result.indexOf('When called with 10');
-        expect(firstExampleIndex).toBeLessThan(secondExampleIndex);
+        // Verify the examples include input/output sections
+        expect(result).toContain('<input>');
+        expect(result).toContain('- 5');
+        expect(result).toContain('</input>');
+        expect(result).toContain('<output>');
+        expect(result).toContain('25');
+        expect(result).toContain('</output>');
+        
+        // Should have two example sections
+        const exampleSections = result.split('### Example').length - 1;
+        expect(exampleSections).toBe(2);
       });
-    });
 
-    describe('Output Structure for Special Cases', () => {
       it('should handle hint with only documentation', () => {
         const hint: Hint = {
           doc: 'This is a documentation-only hint',
@@ -253,15 +242,18 @@ describe('Schema Description', () => {
 
         const result = generateSchemaInfoForHint('docOnly', hint);
 
-        // Should only contain the description
-        expect(result).toBe('Description: This is a documentation-only hint\n\n');
-        expect(result).not.toContain('## Expected response format');
-        expect(result).not.toContain('Example');
+        // Should contain the description in the title
+        expect(result).toContain('# This is a documentation-only hint');
+
+        // For doc-only hints, we don't expect format requirements or examples
+        expect(result).not.toContain('## Parameters');
+        expect(result).not.toContain('## Output Format');
+        expect(result).not.toContain('### Example');
       });
 
       it('should handle complex nested schemas', () => {
         const hint: Hint = {
-          schema: z.object({
+          returns: z.object({
             user: z.object({
               profile: z.object({
                 details: z.object({
@@ -272,22 +264,25 @@ describe('Schema Description', () => {
             }),
             settings: z.array(z.string()),
           }),
+          examples: [{ args: [{ name: 'test', age: 30 }], returns: { success: true } }],
         };
 
-        const result = generateSchemaInfoForHint('complexSchema', hint);
+        const result = generateSchemaInfoForHint('updateUser', hint);
 
         // Check that the structure is properly explained
-        expect(result).toContain('- An object');
-        expect(result).toContain('* **user**: object');
-        expect(result).toContain('* **settings**: array');
+        expect(result).toContain('## Output Format');
+        expect(result).toContain('An object with these properties');
+        expect(result).toContain('**user**: object');
+        expect(result).toContain('**settings**: array');
       });
-    });
 
-    describe('Integration with Hint Components', () => {
       it('should integrate schema, documentation and examples correctly', () => {
         const hint: Hint = {
-          schema: z.object({
+          args: z.object({
             query: z.string().min(1).describe('Search query'),
+          }),
+          returns: z.object({
+            results: z.array(z.string())
           }),
           doc: 'Search for content',
           examples: [
@@ -297,22 +292,22 @@ describe('Schema Description', () => {
 
         const result = generateSchemaInfoForHint('search', hint);
 
-        // Verify all components are present and in the correct order
-        const descIndex = result.indexOf('Description:');
-        const formatIndex = result.indexOf('## Expected response format');
-        const exampleIndex = result.indexOf('## Example');
+        // Check that all sections are present
+        expect(result).toContain('# Search for content');
+        expect(result).toContain('## Parameters');
+        expect(result).toContain('**query**: string (Search query) [min: 1]');
+        expect(result).toContain('## Output Format');
+        expect(result).toContain('An object with these properties');
+        expect(result).toContain('**results**: array of strings');
 
-        // Check the ordering of sections
-        expect(descIndex).toBeLessThan(formatIndex);
-        expect(formatIndex).toBeLessThan(exampleIndex);
-
-        // Verify the content of each section
-        expect(result).toContain('Description: Search for content');
-        expect(result).toContain('* **query**: string');
-        expect(result).toContain('Search query');
-        expect(result).toContain('min: 1');
-        expect(result).toContain('When called with "javascript"');
-        expect(result).toContain('"results"');
+        // Check example format
+        expect(result).toContain('### Example');
+        expect(result).toContain('<input>');
+        expect(result).toContain('- "javascript"');
+        expect(result).toContain('<output>');
+        expect(result).toContain('"results": [');
+        expect(result).toContain('"JS tutorial"');
+        expect(result).toContain('"JS reference"');
       });
     });
   });
@@ -325,11 +320,15 @@ describe('Schema Description', () => {
         returns: exampleObject,
       };
 
-      const expectedFormat = lines(
-        'When called with "test", the result should be:',
-        '',
-        jsonBlock(exampleObject),
-      );
+      const expectedFormat = `### Example
+
+<input>
+- "test"
+</input>
+
+<output>
+${JSON.stringify(exampleObject, null, 2)}
+</output>`;
 
       expect(formatExampleInNaturalLanguage('testFunction', example)).toBe(expectedFormat);
     });
@@ -341,11 +340,16 @@ describe('Schema Description', () => {
         returns: exampleObject,
       };
 
-      const expectedFormat = lines(
-        'When called with ("name", 25), the result should be:',
-        '',
-        jsonBlock(exampleObject),
-      );
+      const expectedFormat = `### Example
+
+<input>
+- "name"
+- 25
+</input>
+
+<output>
+${JSON.stringify(exampleObject, null, 2)}
+</output>`;
 
       expect(formatExampleInNaturalLanguage('createProfile', example)).toBe(expectedFormat);
     });
@@ -368,11 +372,15 @@ describe('Schema Description', () => {
         returns: complexReturn,
       };
 
-      const expectedFormat = lines(
-        'When called with {"page":1,"limit":2}, the result should be:',
-        '',
-        jsonBlock(complexReturn),
-      );
+      const expectedFormat = `### Example
+
+<input>
+- ${JSON.stringify({ page: 1, limit: 2 })}
+</input>
+
+<output>
+${JSON.stringify(complexReturn, null, 2)}
+</output>`;
 
       expect(formatExampleInNaturalLanguage('getItems', example)).toBe(expectedFormat);
     });

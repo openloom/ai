@@ -1,4 +1,4 @@
-import type { Hint, PlaceholderFunction, RegisteredPlaceholder } from './types';
+import type { Hint, PlaceholderFunction, RegisteredPlaceholder } from './types.ts';
 
 // Type-safe registry for placeholders
 const registry = new Map<string, RegisteredPlaceholder>();
@@ -19,15 +19,12 @@ export function placeholder<T = unknown>(name: string, hint: Hint<T> = {}): Plac
     );
   };
 
-  // Create and register the placeholder with type assertions
-  // We need to use type assertions here because TypeScript can't infer the exact type
-  // of the generic parameter T when storing in the registry
-  const placeholder: RegisteredPlaceholder = {
-    name,
-    hint: hint as Hint,
-    fn: fn as PlaceholderFunction,
+  // Create and register the placeholder 
+  const placeholderEntry: RegisteredPlaceholder<T> = {
+    hint,
+    fn,
   };
-  registry.set(name, placeholder);
+  registry.set(name, placeholderEntry);
 
   return fn;
 }
@@ -51,4 +48,4 @@ export function getPlaceholder<T = unknown>(name: string): RegisteredPlaceholder
 }
 
 // Re-export zod for convenience
-export { z } from 'zod';
+export { z } from 'zod/v4';

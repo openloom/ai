@@ -2,6 +2,7 @@ import typescript from '@typescript-eslint/eslint-plugin';
 import typescriptParser from '@typescript-eslint/parser';
 import prettier from 'eslint-config-prettier';
 import * as importPlugin from 'eslint-plugin-import';
+import fileExtensionPlugin from './.eslint/require-file-extension.js';
 
 // Configure import plugin rules
 const importConfig = {
@@ -180,6 +181,7 @@ export default [
     plugins: {
       '@typescript-eslint': typescript,
       'no-mocks': noMocksPlugin,
+      'file-extension': fileExtensionPlugin,
     },
     rules: {
       // Using TypeScript ESLint plugin's recommended, strict, and strict-type-checked rules as a base
@@ -240,6 +242,9 @@ export default [
 
       // No Mocks Policy enforcement
       'no-mocks/no-mocks': 'error',
+      
+      // Require file extensions in imports
+      'file-extension/require-extension': 'error',
     },
   },
 
@@ -274,6 +279,7 @@ export default [
       '@typescript-eslint': typescript,
       import: importPlugin,
       'no-mocks': noMocksPlugin,
+      'file-extension': fileExtensionPlugin,
     },
     rules: {
       ...typescript.configs['recommended'].rules,
@@ -294,6 +300,9 @@ export default [
 
       // No Mocks Policy enforcement
       'no-mocks/no-mocks': 'error',
+      
+      // Require file extensions in imports
+      'file-extension/require-extension': 'error',
     },
   },
 

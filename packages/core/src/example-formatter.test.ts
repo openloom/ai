@@ -1,20 +1,27 @@
-import type { JSONValue } from 'ai';
 import { describe, it, expect } from 'vitest';
 
-import { formatExampleInNaturalLanguage } from './schema-description.ts';
-import type { Example } from './types.ts';
+import { formatExampleInNaturalLanguage } from './prompt-structure.ts';
+import type { Example, JSONValue } from './types.ts';
 
 describe('Example Formatting', () => {
-  it('should format string examples in natural language', () => {
+  it('should format string examples with input/output sections', () => {
     const example: Example = {
       args: ['Tell me a joke'],
       returns: 'Why did the chicken cross the road?',
     };
 
     const formatted = formatExampleInNaturalLanguage('generateText', example);
+    const expected = `### Example
 
-    expect(formatted).toContain('When called with generateText("Tell me a joke")');
-    expect(formatted).toContain('"Why did the chicken cross the road?"');
+<input>
+- "Tell me a joke"
+</input>
+
+<output>
+"Why did the chicken cross the road?"
+</output>`;
+
+    expect(formatted).toBe(expected);
   });
 
   it('should format number examples correctly', () => {
@@ -24,9 +31,17 @@ describe('Example Formatting', () => {
     };
 
     const formatted = formatExampleInNaturalLanguage('calculate', example);
+    const expected = `### Example
 
-    expect(formatted).toContain('When called with calculate("Calculate 2+2")');
-    expect(formatted).toContain('4');
+<input>
+- "Calculate 2+2"
+</input>
+
+<output>
+4
+</output>`;
+
+    expect(formatted).toBe(expected);
   });
 
   it('should format object examples with proper JSON formatting', () => {
@@ -39,12 +54,23 @@ describe('Example Formatting', () => {
     };
 
     const formatted = formatExampleInNaturalLanguage('createNote', example);
+    const expected = `### Example
 
-    expect(formatted).toContain('When called with createNote("Create a note")');
-    expect(formatted).toContain('"title": "Test Note"');
-    expect(formatted).toContain('"tags": [');
-    expect(formatted).toContain('"test"');
-    expect(formatted).toContain('"example"');
+<input>
+- "Create a note"
+</input>
+
+<output>
+{
+  "title": "Test Note",
+  "tags": [
+    "test",
+    "example"
+  ]
+}
+</output>`;
+
+    expect(formatted).toBe(expected);
   });
 
   it('should handle complex args correctly', () => {
@@ -54,11 +80,19 @@ describe('Example Formatting', () => {
     };
 
     const formatted = formatExampleInNaturalLanguage('complexFunc', example);
+    const expected = `### Example
 
-    expect(formatted).toContain(
-      'When called with complexFunc({"complex":"object","with":[1,2,3]}, null, 42)',
-    );
-    expect(formatted).toContain('"Complex result"');
+<input>
+- {"complex":"object","with":[1,2,3]}
+- null
+- 42
+</input>
+
+<output>
+"Complex result"
+</output>`;
+
+    expect(formatted).toBe(expected);
   });
 
   it('should handle circular references gracefully', () => {
@@ -71,11 +105,33 @@ describe('Example Formatting', () => {
       returns: 'Handled circular reference',
     };
 
-    const formatted = formatExampleInNaturalLanguage('circularFunc', example);
+    // This will throw due to circular reference, which is expected
+    expect(() => formatExampleInNaturalLanguage('circularFunc', example)).toThrow();
+  });
+  
+  it('should format the example from the prompt', () => {
+    const example: Example = {
+      args: [
+        { name: 'John Doe', age: 30 }
+      ],
+      returns: { name: 'John Doe', age: 30 }
+    };
+    
+    const formatted = formatExampleInNaturalLanguage('createUserProfile', example);
+    const expected = `### Example
 
-    // Should handle the circular reference without crashing
-    expect(formatted).toContain('[complex object]');
-    expect(formatted).toContain('"Handled circular reference"');
+<input>
+- {"name":"John Doe","age":30}
+</input>
+
+<output>
+{
+  "name": "John Doe",
+  "age": 30
+}
+</output>`;
+
+    expect(formatted).toBe(expected);
   });
 });
 

@@ -8,8 +8,8 @@ export type { GlobalOptions } from './simple-runtime.ts';
 export type { CompleteOptions } from './llm.ts';
 
 // Type utilities
-export { z } from 'zod';
-export type { ZodTypeAny } from 'zod';
+export { z } from 'zod/v4';
+export type { ZodTypeAny } from 'zod/v4';
 
 // Re-export types for convenience
 export type { Hint, RegisteredPlaceholder } from './types.ts';

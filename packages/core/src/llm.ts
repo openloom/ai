@@ -5,11 +5,10 @@
  * with clear error handling and type safety.
  */
 
-import { generateText } from 'ai';
-import { ollama } from 'ollama-ai-provider';
+// Direct fetch-based API integration for Ollama
 
 import { generateSchemaInfoForHint } from './schema-description.ts';
-import type { Hint } from './types.ts';
+import type { Hint, JSONValue } from './types.ts';
 
 // Configuration constants
 const DEFAULT_MODEL = process.env['OPENLOOM_MODEL'] ?? 'mistral';
@@ -26,12 +25,13 @@ export interface CompleteOptions {
   temperature?: number;
   maxTokens?: number;
   debug?: boolean; // Enable debug logging for this specific request
+  systemPrompt?: string;
 }
 
 /**
  * Standardized response from LLM completion
  */
-interface CompleteResponse {
+export interface CompleteResponse {
   text: string;
   usage: {
     promptTokens: number;
@@ -41,55 +41,77 @@ interface CompleteResponse {
 }
 
 /**
- * Type guard to check if an object has a text property
- */
-function hasTextProperty(obj: unknown): obj is { text: string | undefined | null } {
-  return obj !== null && typeof obj === 'object' && 'text' in obj;
-}
-
-/**
  * Generate text using the LLM
  */
 export async function complete(
   prompt: string,
   options: CompleteOptions = {},
 ): Promise<CompleteResponse> {
-  // Extract and apply defaults for options
-  const modelId = options.model ?? process.env['OPENLOOM_MODEL'] ?? DEFAULT_MODEL;
+  const model = options.model ?? DEFAULT_MODEL;
   const temperature = options.temperature ?? 0.7;
-  const maxTokens = options.maxTokens ?? 2000;
+  const maxTokens = options.maxTokens ?? 2048;
+
+  // Log request details when debug is enabled
+  if (options.debug) {
+    console.debug(
+      `LLM Request: model=${model}, temperature=${temperature}, maxTokens=${maxTokens}`,
+    );
+    console.debug(`System Prompt: ${options.systemPrompt ?? 'Not provided'}`);
+    console.debug(`User Prompt: ${prompt}`);
+  }
 
   try {
-    // Create the Ollama model
-    // @ts-expect-error Ollama provider accepts baseURL but it's not in types
-    const model = ollama(modelId, { baseURL: BASE_URL });
+    // Create the messages array with the system prompt and user prompt
+    const messages = [
+      ...(options.systemPrompt
+        ? [
+            {
+              role: 'system',
+              content: options.systemPrompt,
+            },
+          ]
+        : []),
+      {
+        role: 'user',
+        content: prompt,
+      },
+    ];
 
-    // Call the LLM to generate text
-    const rawResult = await generateText({
-      model,
-      prompt,
-      temperature,
-      maxTokens,
+    // Call the Ollama API directly using fetch for maximum compatibility
+    const response = await fetch(`${BASE_URL}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model,
+        messages,
+        temperature,
+        max_tokens: maxTokens,
+      }),
     });
 
-    // Extract text from result safely
-    let resultText = '';
-
-    if (typeof rawResult === 'string') {
-      resultText = rawResult;
-    } else if (hasTextProperty(rawResult)) {
-      resultText = rawResult.text;
+    if (!response.ok) {
+      throw new Error(`Ollama API error: ${response.status} ${response.statusText}`);
     }
 
-    // Log the response if in development mode or debug is enabled
-    const shouldLogResponse =
-      process.env['NODE_ENV'] === 'development' ||
-      process.env['OPENLOOM_DEBUG'] === 'true' ||
-      options.debug === true;
+    // Parse response and safely extract content
+    const result = (await response.json()) as {
+      choices?: {
+        message?: {
+          content?: string;
+        };
+      }[];
+    };
+    const resultText = result.choices?.[0]?.message?.content ?? '';
 
-    if (shouldLogResponse) {
-      const separator = '-'.repeat(80);
-      process.stderr.write(`\n${separator}\nRESPONSE:\n${resultText}\n${separator}\n`);
+    // Log response details when debug is enabled
+    if (options.debug) {
+      const length = resultText.length;
+      const previewLength = Math.min(length, 100);
+      console.debug(
+        `LLM Response (${length} chars): ${resultText.substring(0, previewLength)}${previewLength < length ? '...' : ''}`,
+      );
     }
 
     // Return standardized response
@@ -111,171 +133,113 @@ export async function complete(
 /**
  * Call LLM with a structured response format
  */
-export async function callLLM<T>(
+/**
+ * Default system prompt for JSON-only responses
+ */
+const DEFAULT_JSON_SYSTEM_PROMPT =
+  'You are an AI assistant that generates valid JSON responses based on schema requirements.\n\n' +
+  'When responding to user requests, you MUST:\n\n' +
+  '1. Return ONLY valid JSON that matches the specified schema exactly\n' +
+  '2. Follow all formatting requirements precisely\n' +
+  '3. Include NO additional text, explanations, or markdown before or after the JSON\n' +
+  '4. Never use code blocks, quotation marks, or other formatting around the JSON response\n\n' +
+  'Examples in this prompt will use the following format:\n' +
+  '<input>\n' +
+  'function_name(param1, param2)\n' +
+  '</input>\n\n' +
+  '<output>\n' +
+  '{"result": "value"}\n' +
+  '</output>\n\n' +
+  'Your responses should match the format shown in the <output> section, without the <output> tags.\n\n' +
+  'IMPORTANT: Your entire response must be ONLY the JSON object or value requested.\n' +
+  'Failure to follow these instructions will result in an error.';
+
+export async function callLLM<T extends JSONValue>(
   name: string,
   args: unknown[],
   hint?: Hint<T>,
   options: CompleteOptions = {},
 ): Promise<T> {
+  // Set a default system prompt for JSON responses if none is provided
+  options.systemPrompt ??= DEFAULT_JSON_SYSTEM_PROMPT;
+
+  // Check if we're using the phi model which needs special handling
+  const isPhi = options.model === 'phi' || process.env['OPENLOOM_MODEL'] === 'phi';
+
+  // Use a much lower temperature for phi model to make responses more deterministic
+  if (isPhi && options.temperature === undefined) {
+    options.temperature = 0.1; // Lower temperature for more deterministic responses
+  }
+
   // Build the prompt
   const promptParts: string[] = [];
 
-  // Add function-style call format
-  let callText = `# Generate ${name}(`;
-  args.forEach((arg, i) => {
-    callText += JSON.stringify(arg);
-    if (i < args.length - 1) callText += ', ';
-  });
-  callText += ')';
+  // Add function call as first part of the prompt
+  const callText = `${name}(${args.map((arg) => JSON.stringify(arg)).join(', ')})`;
   promptParts.push(callText);
 
-  // Add schema information if available
+  // Add schema information if hint is provided
   if (hint) {
-    // Use the schema description utilities to generate schema information for the prompt
-    promptParts.push(generateSchemaInfoForHint(name, hint));
-  } else {
-    promptParts.push('Please return your response in a simple, clean JSON format.');
-  }
-
-  // Join all parts with spacing
-  const prompt = promptParts.join('\n\n');
-
-  // Log the prompt if in development mode or debug is enabled
-  const shouldLogPrompt =
-    process.env['NODE_ENV'] === 'development' ||
-    process.env['OPENLOOM_DEBUG'] === 'true' ||
-    options.debug === true;
-
-  if (shouldLogPrompt) {
-    // Create a formatted prompt display with clear separation
-    const separator = '='.repeat(80);
-    const promptDisplay = [separator, `PROMPT FOR: ${name}`, separator, prompt, separator].join(
-      '\n',
-    );
-
-    // Use stderr to avoid cluttering stdout for programmatic use
-    process.stderr.write(`\n${promptDisplay}\n`);
-  }
-
-  // Get completion from the LLM
-  const response = await complete(prompt, options);
-  const responseText = response.text;
-
-  try {
-    // Log raw response text if debug is enabled
-    if (options.debug === true) {
-      process.stderr.write(
-        `\nAttempting to parse raw response: ${responseText.substring(0, 200)}${responseText.length > 200 ? '...' : ''}\n`,
+    try {
+      // Generate schema information based on the hint
+      // Make sure generateSchemaInfoForHint is properly typed to return a string
+      const schemaInfo = generateSchemaInfoForHint(name, hint);
+      promptParts.push(schemaInfo);
+    } catch (error) {
+      console.warn(
+        `Error generating schema info for hint: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
       );
+      // Continue without schema info
+    }
+  }
+
+  // Join all prompt parts
+  const promptText = promptParts.join('\n\n');
+
+  // Enable debug mode to log prompt and response for phi model
+  if (isPhi) {
+    options.debug = true;
+  }
+
+  // Log start of LLM call in debug mode
+  if (options.debug) {
+    console.info(`Calling LLM for ${name} with ${args.length} args`);
+  }
+
+  // Call LLM
+  const response = await complete(promptText, options);
+
+  // Parse response as JSON
+  try {
+    // Extract response text
+    const responseText = response.text.trim();
+
+    // Parse response as JSON and ensure it matches the expected type
+    const result: unknown = JSON.parse(responseText);
+
+    // Validate that the result matches the expected type  
+    const schema = hint?.returns;
+    if (schema) {
+      const validation = schema.safeParse(result);
+      if (!validation.success) {
+        throw new Error(`Response validation failed: ${JSON.stringify(validation.error.issues)}`);
+      }
+      return validation.data as T;
     }
 
-    // Parse JSON response
-    const parsedResult = JSON.parse(responseText) as unknown;
-
-    // Apply schema validation if provided
-    if (hint?.schema) {
-      // First attempt to validate directly
-      const directValidation = hint.schema.safeParse(parsedResult);
-      if (directValidation.success) {
-        return directValidation.data;
-      }
-
-      // If that fails and the result is an object, try various common properties
-      // that the LLM might have returned
-      if (parsedResult !== null && typeof parsedResult === 'object') {
-        // First check for the 'returns' field which is the standard format we're prompting for
-        if ('returns' in parsedResult) {
-          // We can safely use dot notation after checking with 'in' operator
-          const parsedWithReturns = parsedResult as { returns: unknown };
-          const returnsValue = parsedWithReturns.returns;
-          const returnsValidation = hint.schema.safeParse(returnsValue);
-
-          if (returnsValidation.success) {
-            return returnsValidation.data;
-          } else if (options.debug === true) {
-            // Log validation errors for debugging
-            // In Zod v4, the error structure is a bit different
-            const errorMessage = returnsValidation.error.message;
-            process.stderr.write(
-              `Schema validation failed for placeholder '${name}', using raw result\nValidation error: ${errorMessage}\n`,
-            );
-          }
-        }
-
-        // Common response patterns to check as fallbacks
-        const commonProperties = [
-          'result',
-          'answer',
-          'response',
-          'text',
-          'output',
-          'content',
-          'value',
-          'summary',
-          'message',
-          'data',
-        ];
-
-        for (const prop of commonProperties) {
-          // Skip if property doesn't exist
-          if (!(prop in parsedResult) || prop === 'returns') continue; // Skip 'returns' as we already checked it
-
-          // Since we already verified the property exists, we can safely assume
-          // this is an object with string keys. We need to use type assertion here
-          // since TypeScript can't infer that from our existence check alone.
-          const parsedWithProp = parsedResult as Record<string, unknown>;
-          const propValue = parsedWithProp[prop];
-          const propValidation = hint.schema.safeParse(propValue);
-
-          if (propValidation.success) {
-            return propValidation.data;
-          }
-        }
-      }
-
-      // If we're expecting a string and got an object, try to JSON.stringify it
-      const isStringSchema = hint.schema.safeParse('test_string').success;
-      if (isStringSchema && typeof parsedResult === 'object') {
-        try {
-          const stringified = JSON.stringify(parsedResult);
-          const stringValidation = hint.schema.safeParse(stringified);
-          if (stringValidation.success) {
-            return stringValidation.data;
-          }
-        } catch {
-          // Ignore stringify errors
-        }
-      }
-
-      // Finally, try a more permissive approach if our validation efforts have failed
-      // Log a warning so the developer knows validation failed
-      console.warn(`Schema validation failed for placeholder '${name}', using raw result`);
-      console.warn(`Validation error: ${directValidation.error.message}`);
-
-      // For maximum flexibility, we'll accept the raw result
-      // Note: This sacrifices some type safety but enables working with unpredictable LLM outputs
-      // The type assertion is necessary to satisfy TypeScript
-      return parsedResult as T;
-    }
-
-    // Return parsed result with type assertion
-    return parsedResult as T;
-  } catch (error: unknown) {
-    // Handle JSON parsing errors
-    if (!(error instanceof Error)) {
-      throw new Error('Unknown error parsing LLM response');
-    }
-
-    // If it's a parsing error vs. schema validation error
-    if (error.message.startsWith('Schema validation failed')) {
+    // If no schema is provided, assume the response is valid
+    return result as T;
+  } catch (error) {
+    // Enhance error handling for schema-related errors
+    if (error instanceof Error && error.message.includes('zodSchemaError')) {
       throw error; // Rethrow schema errors unchanged
     }
 
     // For JSON parsing errors, include a preview of the response
     const preview =
-      responseText.length > 100 ? `${responseText.substring(0, 100)}...` : responseText;
+      response.text.length > 100 ? `${response.text.substring(0, 100)}...` : response.text;
     throw new Error(`Failed to parse LLM response as JSON: ${preview}`);
   }
 }
-
-// End of file

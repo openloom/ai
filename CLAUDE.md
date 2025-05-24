@@ -1,0 +1,1 @@
+- You can run `pnpm demo:basic` to look at the results of any changes and verify them.

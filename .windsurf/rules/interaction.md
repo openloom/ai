@@ -2,9 +2,7 @@
 trigger: always_on
 ---
 
-# Development Principles for This Project
-
-## Interaction Guidelines
+# Interaction Guidelines for This Project
 
 When assisting with this codebase, follow these principles:
 

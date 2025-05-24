@@ -5,8 +5,6 @@
  * with context objects and promise handling.
  */
 
-import { inspect } from 'util';
-
 import variant from '@jitl/quickjs-ng-wasmfile-debug-asyncify';
 import { newQuickJSAsyncWASMModuleFromVariant, Scope } from 'quickjs-emscripten';
 import type { QuickJSHandle, SuccessOrFail } from 'quickjs-emscripten';
@@ -19,9 +17,9 @@ const quickjs = await newQuickJSAsyncWASMModuleFromVariant(variant);
 
 type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
 
-export interface Placeholder<T = unknown> {
+export interface Placeholder<TInput = unknown, TOutput = unknown> {
   name: string;
-  hint: Hint<T>;
+  hint: Hint<TInput, TOutput>;
 }
 
 export interface GlobalOptions {
@@ -89,9 +87,6 @@ class Runtime {
             throw new Error(`Placeholder ${name} not found`);
           }
           const args = argHandles.map((argHandle) => this.#consume(argHandle));
-          console.debug(
-            `Calling placeholder ${name} with args ${inspect(args)} and hint ${inspect(placeholder.hint)}`,
-          );
           return this.#toQuickJs(await callLLM(name, args, placeholder.hint, this.#options));
         },
       ),

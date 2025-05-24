@@ -16,7 +16,6 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "build": "tsc",
     "start": "node --experimental-strip-types dist/main.js",
     "dev": "node --experimental-strip-types src/main.ts",
     "lint": "eslint . --ext .ts,.tsx",

@@ -8,17 +8,93 @@
 import { z } from 'zod/v4';
 import type { JSONSchema } from 'zod/v4/core';
 
-import {
-  extractPropertyInfo,
-  PropertiesSection,
-  DescriptionSection,
-  ExamplesSection,
-  PromptStructure,
-  SchemaFormatSection,
-} from './prompt-structure.ts';
-import type { Example, Hint } from './types.ts';
+import type { Hint, Example } from './types.ts';
 
-type SomeSchema = JSONSchema.Schema;
+/**
+ * Types to represent various JSON Schema types with proper discrimination
+ * This allows for proper type narrowing based on the 'type' field.
+ */
+
+// Base schema properties that are common to all schema types
+interface BaseSchemaProps {
+  description?: string;
+  title?: string;
+  enum?: unknown[];
+  const?: unknown;
+  default?: unknown;
+  examples?: unknown[];
+  oneOf?: SomeSchema[];
+  anyOf?: SomeSchema[];
+  allOf?: SomeSchema[];
+}
+
+// Object schema with properties
+interface ObjectSchema extends BaseSchemaProps {
+  type: 'object';
+  properties?: Record<string, SomeSchema>;
+  required?: string[];
+  additionalProperties?: boolean | SomeSchema;
+}
+
+// Array schema with items
+interface ArraySchema extends BaseSchemaProps {
+  type: 'array';
+  items?: SomeSchema | SomeSchema[];
+  minItems?: number;
+  maxItems?: number;
+  uniqueItems?: boolean;
+}
+
+// String schema with string-specific validations
+interface StringSchema extends BaseSchemaProps {
+  type: 'string';
+  minLength?: number;
+  maxLength?: number;
+  pattern?: string;
+  format?: string;
+}
+
+// Number schema with numeric validations
+interface NumberSchema extends BaseSchemaProps {
+  type: 'number';
+  minimum?: number;
+  maximum?: number;
+  multipleOf?: number;
+}
+
+// Integer schema with numeric validations
+interface IntegerSchema extends BaseSchemaProps {
+  type: 'integer';
+  minimum?: number;
+  maximum?: number;
+  multipleOf?: number;
+}
+
+// Boolean schema
+interface BooleanSchema extends BaseSchemaProps {
+  type: 'boolean';
+}
+
+// Null schema
+interface NullSchema extends BaseSchemaProps {
+  type: 'null';
+}
+
+// A schema with no type specified
+interface UntypedSchema extends BaseSchemaProps {
+  type?: undefined;
+}
+
+// Union of all schema types for proper type discrimination
+type SomeSchema = 
+  | ObjectSchema 
+  | ArraySchema 
+  | StringSchema 
+  | NumberSchema 
+  | IntegerSchema 
+  | BooleanSchema 
+  | NullSchema 
+  | UntypedSchema;
 
 /**
  * Interface for property description options
@@ -37,9 +113,7 @@ export interface PropertyDescriptionOptions {
 /**
  * Convert a Zod schema to JSON Schema
  */
-export function zodToJsonSchema(schema: z.ZodType): SomeSchema {
-  return z.toJSONSchema(schema) as SomeSchema;
-}
+// zodToJsonSchema is now imported from schema-utils
 
 /**
  * Format a value for display in constraints or descriptions
@@ -60,18 +134,23 @@ function formatValueList(values: unknown[]): string {
  */
 function extractEnumValues(schema: SomeSchema): unknown[] | undefined {
   // Direct enum array (Zod v4 standard format)
-  const enumValues = schema.enum;
-  if (Array.isArray(enumValues)) {
-    return enumValues;
+  if (schema.enum && Array.isArray(schema.enum)) {
+    return schema.enum;
   }
-
-  // Check for anyOf pattern which might be used for enums
-  const anyOf = cast(schema.anyOf);
-  if (Array.isArray(anyOf) && anyOf.length > 0) {
-    // Extract const values from anyOf array items
-    return anyOf.map((item) => item.const).filter((v) => v !== undefined);
+  
+  // Handle oneOf/anyOf if they exist
+  const oneOfOptions = schema.oneOf;
+  if (Array.isArray(oneOfOptions)) {
+    // For oneOf with const values, extract those as enum options
+    const constValues = oneOfOptions
+      .map(option => option.const)
+      .filter(value => value !== undefined);
+      
+    if (constValues.length > 0) {
+      return constValues;
+    }
   }
-
+  
   return undefined;
 }
 
@@ -88,7 +167,7 @@ function formatEnumConstraint(values: unknown[], maxItems = 4): string {
 /**
  * Add string-specific constraints to the constraints array
  */
-function addStringConstraints(schema: JSONSchema.StringSchema, constraints: string[]): void {
+function addStringConstraints(schema: StringSchema, constraints: string[]): void {
   const minLength = schema.minLength;
   if (minLength !== undefined) {
     constraints.push(`min: ${minLength}`);
@@ -109,7 +188,7 @@ function addStringConstraints(schema: JSONSchema.StringSchema, constraints: stri
  * Add array-specific constraints to the constraints array
  */
 export function getArrayConstraints(
-  schema: JSONSchema.ArraySchema,
+  schema: ArraySchema,
   constraints: string[] = [],
 ): string[] {
   const minItems = schema.minItems;
@@ -134,7 +213,7 @@ export function getArrayConstraints(
  * Add number-specific constraints to the constraints array
  */
 function addNumberConstraints(
-  schema: JSONSchema.NumberSchema | JSONSchema.IntegerSchema,
+  schema: NumberSchema | IntegerSchema,
   constraints: string[],
 ): void {
   const minimum = schema.minimum;
@@ -201,7 +280,7 @@ export function schemaIsType(
 /**
  * Get constraints for a string property
  */
-export function getStringConstraints(schema: JSONSchema.StringSchema): string[] {
+export function getStringConstraints(schema: StringSchema): string[] {
   const constraints: string[] = [];
   addStringConstraints(schema, constraints);
 
@@ -218,7 +297,7 @@ export function getStringConstraints(schema: JSONSchema.StringSchema): string[] 
  * Get constraints for a number property
  */
 export function getNumberConstraints(
-  schema: JSONSchema.NumberSchema | JSONSchema.IntegerSchema,
+  schema: NumberSchema | IntegerSchema,
 ): string[] {
   const constraints: string[] = [];
   addNumberConstraints(schema, constraints);
@@ -228,35 +307,39 @@ export function getNumberConstraints(
 /**
  * Get a basic type description from a JSON schema
  */
-export function getBasicTypeDescription(schema: SomeSchema): string {
-  if (typeof schema !== 'object') {
+export function getBasicTypeDescription(schema: SomeSchema | Record<string, unknown>): string {
+  // Type guard to safely work with schema object
+  const schemaObj = schema as Record<string, unknown>;
+  
+  // Early guard for no type
+  if (!schemaObj['type']) {
     return 'A value';
   }
-
-  const schemaObj = schema as Record<string, unknown>;
 
   // Check type and return appropriate description
   if ('type' in schemaObj && typeof schemaObj['type'] === 'string') {
     const typeName = schemaObj['type'];
+    const description = schemaObj['description'] as string | undefined;
+    
     switch (typeName) {
       case 'string':
-        return 'A string value';
+        return description ? `A string (${description})` : 'A string';
       case 'number':
-        return 'A number value';
+        return description ? `A number (${description})` : 'A number';
       case 'integer':
-        return 'An integer value';
+        return description ? `An integer (${description})` : 'An integer';
       case 'boolean':
-        return 'A boolean value (true or false)';
+        return description ? `A boolean (${description})` : 'A boolean';
       case 'array':
-        return 'An array';
+        return description ? `An array (${description})` : 'An array';
       case 'object':
-        return 'An object';
+        return description ? `An object (${description})` : 'An object';
       default:
-        return `A ${typeName} value`;
+        return description ? `A ${typeName} (${description})` : `A ${typeName}`;
     }
   }
 
-  return 'A value matching the schema';
+  return 'A value';
 }
 
 /**
@@ -308,107 +391,148 @@ export function getPropertyDescription(
 /**
  * Generate a comprehensive description of a Zod schema
  */
+/**
+ * Extract property information from a JSON Schema object
+ */
+/**
+ * Get enhanced type description for better array and object descriptions
+ */
+function getEnhancedTypeDescription(schema: Record<string, unknown>, basicType: string): string {
+  if (basicType === 'array') {
+    // Check if it's a tuple (has prefixItems)
+    const prefixItems = schema['prefixItems'] as Record<string, unknown>[] | undefined;
+    if (prefixItems && Array.isArray(prefixItems)) {
+      // It's a tuple - show exactly N elements
+      return `array with exactly ${prefixItems.length} elements`;
+    }
+    
+    // Handle regular arrays with items descriptions
+    const items = schema['items'] as Record<string, unknown> | undefined;
+    if (items && typeof items === 'object') {
+      const itemType = items['type'] as string;
+      if (itemType) {
+        return `array of ${itemType}s`;
+      }
+      // If items is an object without a type, it might be a complex schema
+      return 'array of objects';
+    }
+    return 'array';
+  } else if (basicType === 'object') {
+    // For objects, we could enhance this further later
+    return 'object';
+  }
+  
+  // For primitive types, return as-is
+  return basicType;
+}
+
+/**
+ * Extract property information from a JSON Schema object
+ */
+function extractPropertyInfo(properties: Record<string, Record<string, unknown>>, key: string, required: string[] = []): {
+  isRequired: boolean;
+  description: string;
+} {
+  const schema = properties[key];
+  if (!schema) {
+    return { isRequired: false, description: 'Unknown property' };
+  }
+  
+  // Get the type (string, number, array, etc.)
+  const type = schema['type'] as string || 'unknown';
+  
+  // Get the description if available
+  const schemaDescription = typeof schema['description'] === 'string' ? schema['description'] : undefined;
+  
+  // Format as: type (description) [constraints]
+  let description = getEnhancedTypeDescription(schema, type);
+  if (schemaDescription) {
+    description += ` (${schemaDescription})`;
+  }
+  
+  // Add constraints - convert schema to SomeSchema type for constraint extraction
+  const constraints = getConstraints(schema as SomeSchema);
+  if (constraints.length > 0) {
+    description += ` [${constraints.join(', ')}]`;
+  }
+  
+  return {
+    isRequired: required.includes(key),
+    description,
+  };
+}
+
 export function describeSchema(schema: z.ZodType): string {
   try {
-    // Convert the Zod schema to JSON Schema
-    const jsonSchema = zodToJsonSchema(schema);
+    // Use Zod v4's built-in toJSONSchema method to convert Zod schema to JSON Schema
+    // This follows the project requirement to use Zod's native functionality
+    const jsonSchema = z.toJSONSchema(schema);
+    // The jsonSchema is already properly typed from Zod v4
+    const typedSchema = jsonSchema as Record<string, unknown>;
 
     // Start with a basic description based on the type
-    let description = getBasicTypeDescription(jsonSchema);
+    let description = getBasicTypeDescription(typedSchema);
 
-    // Handle primitive types with constraints
-    if (
-      jsonSchema.type === 'string' ||
-      jsonSchema.type === 'number' ||
-      jsonSchema.type === 'integer' ||
-      jsonSchema.type === 'array'
-    ) {
-      const constraints = getConstraints(jsonSchema);
-      if (constraints.length > 0) {
-        description += ` with ${constraints.join(', ')}`;
-      }
+    // Add examples for numeric types
+    if (typedSchema['type'] === 'number') {
+      description += ' (e.g., 42.5)';
+    } else if (typedSchema['type'] === 'integer') {
+      description += ' (e.g., 42)';
+    }
 
-      // Add examples for numeric types
-      if (jsonSchema.type === 'number') {
-        description += ' (e.g., 42.5)';
-      } else if (jsonSchema.type === 'integer') {
-        description += ' (e.g., 42)';
-      }
+    // Try to enhance array item descriptions
+    if (typedSchema['type'] === 'array') {
+      const items = typedSchema['items'] as Record<string, unknown> | undefined;
+      if (items && !Array.isArray(items)) {
+        // Set description based on type or description
+        const itemType = items['type'];
+        if (typeof itemType === 'string') {
+          description = `An array of ${itemType} values`;
 
-      // Try to enhance array item descriptions
-      if (jsonSchema.type === 'array') {
-        const items = jsonSchema.items as JSONSchema.Schema | JSONSchema.Schema[] | undefined;
-        if (items && !Array.isArray(items)) {
-          // Set description based on type or description
-          const itemType = items.type;
-          if (typeof itemType === 'string') {
-            description = `An array of ${itemType} values`;
-
-            // Use description from items if available
-            if (items.description) {
-              description = `An array of ${items.description}`;
-            }
+          // Use description from items if available
+          if (items['description'] && typeof items['description'] === 'string') {
+            description = `An array of ${items['description']}`;
           }
         }
       }
-    } else if (jsonSchema.type === 'object') {
+    } else if (typedSchema['type'] === 'object') {
       // Add property information when available
-      const properties = cast(jsonSchema.properties);
+      const properties = typedSchema['properties'] as Record<string, unknown> | undefined;
       if (properties) {
         const propNames = Object.keys(properties);
         if (propNames.length > 0) {
           description += ` with ${propNames.length} ${propNames.length === 1 ? 'property' : 'properties'}`;
-
-          // If there aren't too many properties, list them with their constraints
-          if (propNames.length <= 5) {
-            const propDetails: string[] = [];
-
-            for (const [propName, propSchema] of Object.entries(properties)) {
-              propDetails.push(getPropertyDescription(propName, propSchema));
-            }
-
-            description += `: ${propDetails.join(', ')}`;
-          }
         }
       }
     }
 
     // Handle enum values
-    if (Array.isArray(jsonSchema.enum) && jsonSchema.enum.length > 0) {
-      const enumDescription = getEnumDescription(jsonSchema.enum);
+    if (Array.isArray(typedSchema['enum']) && typedSchema['enum'].length > 0) {
+      const enumDescription = getEnumDescription(typedSchema['enum'] as unknown[]);
 
       // If we have a meaningful type description already, add this as a constraint
       // Otherwise, replace the entire description
-      if (description !== 'A value') {
+      if (description !== 'Value') {
         description += ` - ${enumDescription}`;
       } else {
         description = enumDescription;
       }
     }
 
-    // Handle union and intersection types
-    if (Array.isArray(jsonSchema.oneOf) || Array.isArray(jsonSchema.anyOf)) {
-      description = 'One of several possible formats (see examples for details)';
-    }
-
-    if (Array.isArray(jsonSchema.allOf)) {
-      description = 'A value matching multiple schema requirements combined';
-    }
-
     // Prioritize schema description from Zod if available
-    if (typeof jsonSchema.description === 'string' && jsonSchema.description) {
-      const descriptionText = jsonSchema.description;
-      if (description === 'A value') {
+    if (typeof typedSchema['description'] === 'string' && typedSchema['description']) {
+      const descriptionText = typedSchema['description'];
+      if (description === 'Value') {
         description = descriptionText;
       } else {
         description = `${descriptionText} (${description})`;
       }
-    } else if (typeof jsonSchema.title === 'string' && jsonSchema.title) {
+    } else if (typeof typedSchema['title'] === 'string' && typedSchema['title']) {
       // Use title as a fallback if no description is available
-      if (description === 'A value') {
-        description = jsonSchema.title;
+      if (description === 'Value') {
+        description = typedSchema['title'];
       } else {
-        description = `${jsonSchema.title} (${description})`;
+        description = `${typedSchema['title']} (${description})`;
       }
     }
 
@@ -432,101 +556,139 @@ export function describeSchema(schema: z.ZodType): string {
     } else if (schema instanceof z.ZodObject) {
       return 'An object with properties';
     } else {
-      return 'A value matching the expected format (see examples)';
+      return 'A value matching the expected format';
     }
   }
-}
-
-/**
- * Formats an example in natural language
- */
-export function formatExampleInNaturalLanguage(_funcName: string, example: Example): string {
-  // Format the arguments as a string
-  const args = example.args;
-  const argsText =
-    args.length === 1
-      ? JSON.stringify(args[0])
-      : '(' + args.map((arg) => JSON.stringify(arg)).join(', ') + ')';
-
-  // Build the example description
-  let exampleText = `When called with ${argsText}, the result should be:\n`;
-
-  // Format the return value
-  exampleText += '\n```json\n' + JSON.stringify(example.returns, null, 2) + '\n```';
-
-  return exampleText;
 }
 
 /**
  * Generate a human-friendly description of a schema based on a hint
- * Uses the prompt structure abstraction for improved modularity and testing
  */
 export function generateSchemaInfoForHint(
   functionName: string,
-  { schema, examples, doc }: Hint,
+  hint: Hint,
 ): string {
-  // Create sections array to build our prompt structure
-  const sections = [];
+  const effectiveArgs = hint.args;
+  const effectiveReturns = hint.returns;
 
-  // Add documentation if provided
+  const { examples, doc } = hint;
+
+  let result = '';
+
+  // Include docstring comment if provided
   if (doc) {
-    sections.push(DescriptionSection.create(doc));
+    result += `${doc}\n\n`;
   }
 
-  // Add schema information if provided
-  if (schema) {
+  // Generate schema info for arguments if available
+  if (effectiveArgs) {
     try {
-      const jsonSchema = zodToJsonSchema(schema);
-      const schemaDescription = getBasicTypeDescription(jsonSchema);
+      const jsonSchema = z.toJSONSchema(effectiveArgs);
+      const typedSchema = jsonSchema as Record<string, unknown>;
 
-      // Extract constraints from the schema for the format section
-      const constraints = getConstraints(jsonSchema);
+      if (typedSchema['type'] === 'object' && typedSchema['properties']) {
+        const properties = typedSchema['properties'] as Record<string, Record<string, unknown>>;
+        const required = Array.isArray(typedSchema['required']) ? typedSchema['required'] as string[] : [];
+        
+        result += 'Parameters:\n';
 
-      // Add schema format section with constraints
-      sections.push(SchemaFormatSection.create(schemaDescription, constraints));
-
-      // For object schemas, detail the properties and their requirements
-      if (jsonSchema.type === 'object' && jsonSchema.properties) {
-        // Type guard to safely handle properties
-        const isValidProperties = (obj: unknown): obj is Record<string, SomeSchema> => {
-          return typeof obj === 'object' && obj !== null;
-        };
-
-        // Safely cast properties and required array
-        const properties = isValidProperties(jsonSchema.properties) ? jsonSchema.properties : {};
-        const required = Array.isArray(jsonSchema.required) ? jsonSchema.required : [];
-
-        // Extract property information for each property with proper type checking
-        const propertyInfos = Object.entries(properties).map(([propName, propSchema]) => {
-          // Ensure propSchema is treated as SomeSchema
-          // The extractPropertyInfo function will extract descriptions and constraints for us
-          return extractPropertyInfo(propName, propSchema, required.includes(propName));
-        });
-
-        // Add properties section
-        sections.push(PropertiesSection.create(propertyInfos));
+        for (const key of Object.keys(properties)) {
+          const { isRequired, description } = extractPropertyInfo(properties, key, required);
+          const requiredMark = isRequired ? ' (required)' : '';
+          result += `- ${key}${requiredMark}: ${description}\n`;
+        }
+      } else {
+        result += `Parameters: ${describeSchema(effectiveArgs)}\n`;
       }
     } catch (error) {
-      // Handle schema processing errors gracefully
-      // Safely convert any error to a string for display
-      const errorMessage = error instanceof Error ? error.message : String(error);
-      sections.push(
-        DescriptionSection.create(
-          `Note: There was an issue processing the schema: ${errorMessage}. ` +
-            `The schema information may be incomplete.`,
-        ),
-      );
+      console.warn(`Could not generate schema info for args: ${String(error)}`);
+      result += `Parameters: ${describeSchema(effectiveArgs)}\n`;
     }
   }
 
-  // Add examples if provided
-  if (examples && examples.length > 0) {
-    sections.push(ExamplesSection.create(functionName, examples));
+  // Generate schema info for return value if available
+  if (effectiveReturns) {
+    try {
+      const jsonSchema = z.toJSONSchema(effectiveReturns);
+      const typedSchema = jsonSchema as Record<string, unknown>;
+      
+      if (typedSchema['type'] === 'object' && typedSchema['properties']) {
+        // For objects, show detailed property information
+        const properties = typedSchema['properties'] as Record<string, Record<string, unknown>>;
+        const required = Array.isArray(typedSchema['required']) ? typedSchema['required'] as string[] : [];
+        
+        result += '\nReturns: An object with these properties:\n\n';
+        
+        for (const key of Object.keys(properties)) {
+          const property = properties[key];
+          
+          // Check if this property is a tuple that needs special handling
+          if (property && property['type'] === 'array' && property['prefixItems']) {
+            const prefixItems = property['prefixItems'] as Record<string, unknown>[];
+            const propertyDescription = property['description'] as string | undefined;
+            
+            let tupleDescription = `array with exactly ${prefixItems.length} elements`;
+            if (propertyDescription) {
+              tupleDescription += ` (${propertyDescription})`;
+            }
+            
+            result += `- **${key}**: ${tupleDescription}\n`;
+            
+            // Show individual tuple elements following PROMPTS.md format
+            prefixItems.forEach((item) => {
+              const itemType = item['type'] as string || 'unknown';
+              const itemDescription = item['description'] as string | undefined;
+              
+              if (itemDescription) {
+                result += `  - ${itemType}: ${itemDescription}\n`;
+              } else {
+                result += `  - ${itemType}\n`;
+              }
+            });
+          } else {
+            // Regular property handling
+            const { isRequired: _isRequired, description } = extractPropertyInfo(properties, key, required);
+            result += `- **${key}**: ${description}\n`;
+          }
+        }
+      } else if (typedSchema['type'] === 'array' && typedSchema['prefixItems']) {
+        // For tuples, show detailed element information following PROMPTS.md format
+        const prefixItems = typedSchema['prefixItems'] as Record<string, unknown>[];
+        const schemaDescription = typedSchema['description'] as string | undefined;
+        
+        const tupleDescription = schemaDescription ? ` (${schemaDescription})` : '';
+        result += `\nReturns: An array with exactly ${prefixItems.length} elements${tupleDescription}:\n\n`;
+        
+        prefixItems.forEach((item) => {
+          const itemType = item['type'] as string || 'unknown';
+          const itemDescription = item['description'] as string | undefined;
+          
+          if (itemDescription) {
+            result += `- ${itemType}: ${itemDescription}\n`;
+          } else {
+            result += `- ${itemType}\n`;
+          }
+        });
+      } else {
+        // For non-objects, use the basic description
+        result += `\nReturns: ${describeSchema(effectiveReturns)}\n`;
+      }
+    } catch (error) {
+      console.warn(`Could not generate schema info for returns: ${String(error)}`);
+    }
+  }
+          
+  // Add examples if available
+  if (examples?.length) {
+    result += '\nExamples:\n';
+    examples.forEach((example: Example, index) => {
+      result += `\nExample ${index + 1}:\n`;
+      result += `Input: ${JSON.stringify(example.args, null, 2)}\n`;
+      result += `Output: ${JSON.stringify(example.returns, null, 2)}\n`;
+    });
   }
 
-  // Create and render the prompt structure
-  const promptStructure = PromptStructure.create(sections);
-  return promptStructure.render();
+  return result;
 }
 
 /**
